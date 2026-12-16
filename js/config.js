@@ -48,6 +48,6 @@ export const SETTINGS = {
 // URL of your deployed Cloudflare Worker (no trailing slash).
 // Set to '' to fall back to the old Firestore chunking path (slower, works without a Worker).
 // Example: 'https://tatshan-worker.YOUR-SUBDOMAIN.workers.dev'
-export const WORKER_URL = '';
+export const WORKER_URL = 'https://tatshan-worker.tatshan.workers.dev';
 
 export const isConfigured = () => !String(FIREBASE_CONFIG.apiKey).startsWith('YOUR_');
