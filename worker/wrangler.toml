@@ -14,13 +14,13 @@ crons = ["0 * * * *"]
 [vars]
 # Your site, exactly as it appears in the browser address bar (no trailing slash).
 # Several origins can be comma-separated, e.g. "https://tatshan.onrender.com,http://localhost:8080".
-ALLOWED_ORIGIN = "https://tatshan.onrender.com"
+ALLOWED_ORIGIN = "https://tatshan.in"
 
 # Firebase project id (not secret).
 FIREBASE_PROJECT_ID = "tatshan-fd029"
 
 # Cloudflare account id and bucket name (not secret). Account id: dashboard -> R2 -> Overview, right-hand side.
-R2_ACCOUNT_ID = "PASTE-YOUR-CLOUDFLARE-ACCOUNT-ID"
+R2_ACCOUNT_ID = "c74e772e129ee82f9b3834201918e548"
 R2_BUCKET_NAME = "tatshan-files"
 
 MAX_FILE_BYTES = "52428800"  # 50 MB
