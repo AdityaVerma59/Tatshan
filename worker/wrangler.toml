@@ -1,0 +1,32 @@
+name = "tatshan-worker"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# The bucket the Worker deletes from and sweeps. Create it first (Cloudflare dashboard -> R2).
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "tatshan-files"
+
+# Hourly cleanup of anything older than MAX_AGE_HOURS (free plan allows 5 cron triggers).
+[triggers]
+crons = ["0 * * * *"]
+
+[vars]
+# Your site, exactly as it appears in the browser address bar (no trailing slash).
+# Several origins can be comma-separated, e.g. "https://tatshan.onrender.com,http://localhost:8080".
+ALLOWED_ORIGIN = "https://tatshan.onrender.com"
+
+# Firebase project id (not secret).
+FIREBASE_PROJECT_ID = "tatshan-fd029"
+
+# Cloudflare account id and bucket name (not secret). Account id: dashboard -> R2 -> Overview, right-hand side.
+R2_ACCOUNT_ID = "PASTE-YOUR-CLOUDFLARE-ACCOUNT-ID"
+R2_BUCKET_NAME = "tatshan-files"
+
+MAX_FILE_BYTES = "52428800"  # 50 MB
+MAX_AGE_HOURS = "7"          # 6 h promised to users + 1 h margin
+ENFORCE_SIZE = "true"        # set to "false" only if uploads fail with SignatureDoesNotMatch
+
+# Secrets, set with `npx wrangler secret put NAME` (never written in this file):
+#   R2_ACCESS_KEY_ID
+#   R2_SECRET_ACCESS_KEY
