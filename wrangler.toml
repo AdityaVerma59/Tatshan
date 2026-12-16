@@ -1,0 +1,18 @@
+name = "tatshan-worker"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "tatshan-files"
+
+[vars]
+# CORS origin — set to your Render domain in Cloudflare dashboard (or in .dev.vars for local dev)
+ALLOWED_ORIGIN = "https://tatshan.onrender.com"
+# Max file bytes this worker will sign for (50 MB)
+MAX_FILE_BYTES = "52428800"
+
+# Secrets (set via `wrangler secret put`):
+#   FIREBASE_PROJECT_ID  — your Firebase project id (e.g. tatshan-fd029)
+#   FIREBASE_PUBLIC_KEY_URL — the JWKS URL printed by this worker at /init-check
+# These are verified on every request so we know the caller is a real Firebase user.
