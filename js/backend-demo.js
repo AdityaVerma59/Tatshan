@@ -48,7 +48,10 @@ export async function createDemoBackend() {
   { const a = readAcc(); if (a) uid = accId(a.email); }
 
   const accounts = {
-    current: () => { const a = readAcc(); return { uid, anonymous: !a, email: a ? a.email : '', name: a ? a.name : '' }; },
+    // Demo mode sends no real email, so every demo account counts as verified.
+    current: () => { const a = readAcc(); return { uid, anonymous: !a, email: a ? a.email : '', name: a ? a.name : '', verified: !!a }; },
+    async resendVerification() {},
+    async checkVerified() { return !!readAcc(); },
     async google() { const email = prompt('Demo mode: pretend Google account email', 'you@example.com'); if (!email) throw Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' }); return signInAs(email.trim(), email.split('@')[0]); },
     async signUpEmail(email) { return signInAs(email); },
     async signInEmail(email) { return signInAs(email); },

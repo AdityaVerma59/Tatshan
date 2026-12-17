@@ -1,12 +1,13 @@
 // Tatshan: tiny hash-router + boot. Everything else lives in js/views/.
 import { isConfigured } from './config.js';
-import { syncClock } from './util.js';
+import { syncClock, CODE_PATH } from './util.js';
 import { h, button, spinner } from './ui.js';
 import home from './views/home.js';
 import { enterCodeView, compose } from './views/send.js';
 import receive from './views/receive.js';
 import shop from './views/shop.js';
 import admin from './views/admin.js';
+import verified from './views/verified.js';
 
 const root = document.getElementById('app');
 const routes = [
@@ -16,6 +17,10 @@ const routes = [
   [/^receive$/, receive],
   [/^shop$/, shop],
   [/^admin$/, admin],
+  [/^verified$/, verified],
+  // A bare code (#/ABC234) goes straight to that inbox. Codes never contain I, L, O, 0 or 1,
+  // so this can't swallow "receive", "verified" or any other page name.
+  [/^([A-HJKMNP-Z2-9]{6,8})$/i, compose],
 ];
 
 let backend = null;
@@ -33,7 +38,13 @@ const onHome = () => /^(#\/?)?$/.test(location.hash || '');
 async function route() {
   const mine = ++token;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
-  const path = (location.hash || '#/').replace(/^#\/?/, '').replace(/\/$/, '');
+  let path = (location.hash || '#/').replace(/^#\/?/, '').replace(/\/$/, '');
+  // Short links: tatshan.in/ABC234 opens that inbox's send page (the host serves index.html for it).
+  // The address bar is then tidied to the usual form so Back and reloads behave.
+  if (!path) {
+    const short = CODE_PATH.exec(location.pathname);
+    if (short) { path = `send/${short[1].toUpperCase()}`; history.replaceState(null, '', `/#/${path}`); }
+  }
   const hit = routes.find(([re]) => re.test(path)) || routes[0];
   const params = (path.match(hit[0]) || []).slice(1);
   root.classList.remove('view-in');

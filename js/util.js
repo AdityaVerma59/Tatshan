@@ -30,13 +30,28 @@ export function groupCode(c) {
   const mid = Math.ceil(c.length / 2);
   return `${c.slice(0, mid)} ${c.slice(mid)}`;
 }
-export function sendUrl(code) {
-  return `${location.origin}${location.pathname}#/send/${code}`;
+// A short link like https://tatshan.in/ABC234 (same alphabet rules as isValidCode, so it can never
+// collide with /send, /shop, /receive...). Needs the host to serve index.html for unknown paths.
+export const CODE_PATH = /^\/([A-HJKMNP-Z2-9]{6,8})\/?$/i;
+
+// The site's own address, as visitors should see it (never "/ABC234" when someone arrived by a short link).
+export function baseUrl() {
+  return `${location.origin}${CODE_PATH.test(location.pathname) ? '/' : location.pathname}`;
 }
-// Pull a code out of whatever a scanner returned (full URL or raw code).
+// The link inside every QR code. Kept as it always was so printed QR codes keep working.
+export function sendUrl(code) {
+  return `${baseUrl()}#/send/${code}`;
+}
+// The link people copy and share. Hash form works on any host; set SETTINGS.PATH_LINKS = true once the
+// host rewrites unknown paths to index.html (render.yaml does) to share the shorter /CODE form.
+export function shareUrl(code) {
+  return SETTINGS.PATH_LINKS === true ? `${location.origin}/${code}` : sendUrl(code);
+}
+// Pull a code out of whatever a scanner returned: a full link in any of our forms, or a raw code.
 export function codeFromScan(text) {
-  const m = String(text).match(/#\/send\/([A-Za-z0-9]+)/);
-  const code = normalizeCode(m ? m[1] : text);
+  const s = String(text).trim();
+  const m = s.match(/#\/(?:send\/)?([A-Za-z0-9]+)\/?$/) || s.match(/^https?:\/\/[^/]+\/([A-Za-z0-9]{6,8})\/?(?:[?#].*)?$/);
+  const code = normalizeCode(m ? m[1] : s);
   return isValidCode(code) ? code : null;
 }
 
@@ -90,14 +105,84 @@ export function withType(blob, file) {
   const type = blob.type && blob.type !== 'application/octet-stream' ? blob.type : (file.type || MIME[extOf(file.name)] || blob.type || '');
   return type === blob.type ? blob : new Blob([blob], { type });
 }
+// iPhone and iPad (including iPads that pretend to be Macs). Safari there can't reliably "download"
+// a generated file from script, so files are handed over through the share sheet instead.
+export const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+export const canShareFiles = (blob, name) => {
+  try {
+    return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File([blob], name, { type: blob.type })] }));
+  } catch { return false; }
+};
+// Opens the share sheet with the file in it ("Save to Files", AirDrop, WhatsApp...).
+// Call it straight from a tap: browsers refuse it otherwise. Resolves false if the person cancelled.
+export async function shareFile(blob, name) {
+  try {
+    await navigator.share({ files: [new File([blob], name, { type: blob.type })] });
+    return true;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return false;
+    throw e;
+  }
+}
+// Opens a file in a new tab; on iPhone the viewer there has its own Share → Save to Files button.
+export function openBlob(blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+}
 export function saveBlob(blob, name) {
+  if (isIOS()) { if (canShareFiles(blob, name)) shareFile(blob, name).catch(() => openBlob(blob)); else openBlob(blob); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name; a.rel = 'noopener';
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 15000);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Retries a flaky step (mobile networks drop) with a growing pause. `shouldRetry(error)` can veto.
+export async function withRetry(fn, { tries = 3, base = 700, shouldRetry = () => true } = {}) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(i); } catch (e) {
+      last = e;
+      if (i === tries - 1 || !shouldRetry(e)) break;
+      await sleep(base * 2 ** i);
+    }
+  }
+  throw last;
+}
+// Worth retrying: network trouble, throttling, server errors. Not: expired links, missing files, refusals.
+export const isTransient = (e) => !e || !e.status || e.status === 429 || e.status >= 500 || e.status === 408;
+
+// PUT a file with real byte-level progress (fetch can't report upload progress; XHR can, in every browser).
+export function putFile(url, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.timeout = 15 * 60 * 1000;
+    if (xhr.upload && onProgress) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300
+      ? resolve()
+      : reject(Object.assign(new Error(`Upload failed (${xhr.status})`), { status: xhr.status })));
+    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.ontimeout = () => reject(Object.assign(new Error('Upload timed out'), { status: 408 }));
+    xhr.send(file);
+  });
+}
+
+// Keeps the screen awake while something important runs (phones pause uploads when the screen locks).
+export async function keepAwake() {
+  try {
+    const lock = navigator.wakeLock && await navigator.wakeLock.request('screen');
+    return () => { try { lock && lock.release(); } catch { /* ignore */ } };
+  } catch { return () => {}; }
+}
 export async function pool(items, limit, worker) {
   let next = 0;
   const run = async () => { while (next < items.length) { const i = next++; await worker(items[i], i); } };
@@ -137,8 +222,18 @@ export function typeBucket(name) {
 }
 
 // SHA-256 of a blob, as hex. Used to prove a file arrives byte-for-byte as it was sent.
+// Blob.arrayBuffer() is missing on older iPhones (iOS 13), so fall back to FileReader.
+export function readBuffer(blob) {
+  if (blob.arrayBuffer) return blob.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsArrayBuffer(blob);
+  });
+}
 export async function sha256(blob) {
   if (!(crypto.subtle && crypto.subtle.digest)) return '';
-  const buf = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  const buf = await crypto.subtle.digest('SHA-256', await readBuffer(blob));
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }

@@ -6,7 +6,7 @@
 // Files are stored byte-for-byte: no compression, no resizing, no re-encoding. A SHA-256 of every
 // file is saved with it and checked again on arrival, so a damaged or altered file is never accepted.
 import { FIREBASE_CONFIG, FIREBASE_VERSION, SETTINGS, WORKER_URL } from './config.js';
-import { now, pool, withType, dayKey, sha256, typeBucket } from './util.js';
+import { now, pool, withType, dayKey, sha256, typeBucket, withRetry, isTransient, putFile } from './util.js';
 
 const CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
 const EXPIRY_MS = SETTINGS.EXPIRY_HOURS * 3600 * 1000;
@@ -74,10 +74,15 @@ export async function createFirebaseBackend() {
   }
 
   // ───────────── accounts ─────────────
+  // `verified` is true for Google accounts (Google already checked the address) and for email accounts
+  // once the person has clicked the link in the verification email. Anonymous senders are never "verified".
   const accountInfo = () => {
     const u = me();
-    return { uid: u.uid, anonymous: u.isAnonymous, email: u.email || '', name: u.displayName || '' };
+    return { uid: u.uid, anonymous: u.isAnonymous, email: u.email || '', name: u.displayName || '', verified: !u.isAnonymous && !!u.emailVerified };
   };
+  // Where the link in the verification email sends people afterwards (this domain must be listed under
+  // Firebase → Authentication → Settings → Authorized domains).
+  const verifyLink = () => ({ url: `${location.origin}/#/verified`, handleCodeInApp: false });
 
   const accounts = {
     current: accountInfo,
@@ -100,18 +105,35 @@ export async function createFirebaseBackend() {
       return accountInfo();
     },
 
+    // Creates the account and emails a verification link. The account can't use print-shop features until
+    // the link is clicked. If the email can't be sent right now, `mailSent` is false and the screen offers "Resend".
     async signUpEmail(email, password) {
       const cred = A.EmailAuthProvider.credential(email, password);
       if (me().isAnonymous) await A.linkWithCredential(me(), cred);
       else await A.createUserWithEmailAndPassword(auth, email, password);
+      let mailSent = true;
+      try { await A.sendEmailVerification(me(), verifyLink()); } catch (e) { console.warn('Verification email not sent', e); mailSent = false; }
       await refreshToken();
-      return accountInfo();
+      return { ...accountInfo(), mailSent };
     },
 
     async signInEmail(email, password) {
       await A.signInWithEmailAndPassword(auth, email, password);
       await refreshToken();
       return accountInfo();
+    },
+
+    resendVerification: () => A.sendEmailVerification(me(), verifyLink()),
+
+    // Asks Firebase for the latest state of this account (works when the link was clicked on another device)
+    // and, once verified, refreshes the sign-in token so the new "verified" status is accepted everywhere.
+    async checkVerified() {
+      const u = me();
+      if (!u || u.isAnonymous) return false;
+      try { await u.reload(); } catch (e) { console.warn('reload failed', e); return false; }
+      if (!u.emailVerified) return false;
+      await u.getIdToken(true);
+      return true;
     },
 
     resetPassword: (email) => A.sendPasswordResetEmail(auth, email),
@@ -256,28 +278,29 @@ export async function createFirebaseBackend() {
         const uid = me().uid;
         const uploadedKeys = [];
 
-        // Compute hashes in parallel using SubtleCrypto (non-blocking, runs off main thread in modern browsers)
-        const hashes = await Promise.all(files.map((f) => sha256(f).catch(() => '')));
-
         // r2Key (filled in below, issued by the Worker) marks a file as living in R2; there is no `chunks`.
-        const meta = files.map((f, i) => ({
-          name: f.name.slice(0, 200), size: f.size, type: (f.type || '').slice(0, 100), sha256: hashes[i], box: boxId, r2Key: '',
+        // sha256 is filled in while the file uploads, so hashing never delays the start of the upload.
+        const meta = files.map((f) => ({
+          name: f.name.slice(0, 200), size: f.size, type: (f.type || '').slice(0, 100), sha256: '', box: boxId, r2Key: '',
         }));
 
         try {
-          let sent = 0;
-          await pool(meta, 4, async (m, i) => {
+          const progress = new Array(files.length).fill(0);
+          const report = () => onProgress && onProgress(Math.min(1, progress.reduce((a, b) => a + b, 0) / total));
+          // 3 files at a time: fast on desktop, and gentle on an iPhone's memory (each hash holds one file in RAM).
+          await pool(meta, 3, async (m, i) => {
             const file = files[i];
-            // 1. Ask the Worker for a short-lived presigned PUT URL (it also picks the object key).
-            const { uploadUrl, key } = await worker('POST', '/upload-url', { boxId, tid, index: i, size: file.size });
-            m.r2Key = key;
-
-            // 2. Upload straight to R2: one PUT, no chunking, no Firestore.
-            const res = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
-            if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-            uploadedKeys.push(key);
-            sent += file.size;
-            onProgress && onProgress(Math.min(1, sent / total));
+            const hashing = sha256(file).catch(() => '');
+            // Each attempt asks the Worker for a fresh short-lived presigned URL, then uploads straight to R2:
+            // one PUT, no chunking, no Firestore.
+            await withRetry(async () => {
+              const { uploadUrl, key } = await worker('POST', '/upload-url', { boxId, tid, index: i, size: file.size });
+              m.r2Key = key;
+              await putFile(uploadUrl, file, (loaded) => { progress[i] = loaded; report(); });
+            }, { shouldRetry: isTransient });
+            uploadedKeys.push(m.r2Key);
+            progress[i] = file.size; report();
+            m.sha256 = await hashing;
           });
 
           // 3. Write transfer metadata to Firestore (no parts docs — just one write)
@@ -350,10 +373,13 @@ export async function createFirebaseBackend() {
     async fetchFile(file) {
       // ── R2 path: file has an r2Key set by the sender ────────────────────
       if (R2 && file.r2Key) {
-        const { downloadUrl } = await worker('POST', '/download-url', { key: file.r2Key });
-        const res = await fetch(downloadUrl);
-        if (!res.ok) throw new Error('File is no longer available');
-        const blob = withType(await res.blob(), file);
+        const raw = await withRetry(async () => {
+          const { downloadUrl } = await worker('POST', '/download-url', { key: file.r2Key });
+          const res = await fetch(downloadUrl);
+          if (!res.ok) throw Object.assign(new Error('File is no longer available'), { status: res.status });
+          return res.blob();
+        }, { shouldRetry: isTransient });
+        const blob = withType(raw, file);
         if (file.size && blob.size !== file.size) throw new Error('File arrived incomplete');
         if (file.sha256) {
           const got = await sha256(blob);
