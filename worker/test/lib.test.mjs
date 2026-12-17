@@ -46,6 +46,9 @@ test('accepts a valid Firebase token', async () => {
   const u = await verifyFirebaseJwt(token, 'proj', jwks);
   assert.equal(u.uid, 'user12345678');
   assert.equal(u.anonymous, true);
+  assert.equal(u.emailVerified, false);
+  const v = await mint({ ...good, email: 'a@b.co', email_verified: true, firebase: { sign_in_provider: 'google.com' } });
+  assert.equal((await verifyFirebaseJwt(v.token, 'proj', v.jwks)).emailVerified, true);
 });
 test('rejects expired, wrong project, tampered, unknown key', async () => {
   let m = await mint({ ...good, exp: now - 5 });

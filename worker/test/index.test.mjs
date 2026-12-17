@@ -9,9 +9,9 @@ const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const nowS = Math.floor(Date.now() / 1000);
 
-async function tokenFor(uid) {
+async function tokenFor(uid, verified = false) {
   const head = b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' });
-  const body = b64({ aud: 'proj', iss: 'https://securetoken.google.com/proj', sub: uid, iat: nowS - 5, exp: nowS + 3000, firebase: { sign_in_provider: 'anonymous' } });
+  const body = b64({ aud: 'proj', iss: 'https://securetoken.google.com/proj', sub: uid, iat: nowS - 5, exp: nowS + 3000, email_verified: verified, firebase: { sign_in_provider: verified ? 'google.com' : 'password' } });
   const sig = Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(`${head}.${body}`))).toString('base64url');
   return `${head}.${body}.${sig}`;
 }
@@ -29,6 +29,7 @@ globalThis.fetch = async (url) => {
     const id = m[1];
     const fields = (exp) => ({ fields: { ownerUid: { stringValue: OWNER }, kind: { stringValue: 'temp' }, expireAt: { timestampValue: new Date(exp).toISOString() } } });
     if (id === 'BOXOK1') return new Response(JSON.stringify(fields(Date.now() + 3600_000)));
+    if (id === 'SHOP23') return new Response(JSON.stringify({ fields: { ownerUid: { stringValue: OWNER }, kind: { stringValue: 'shop' } } }));
     if (id === 'BOXOLD') return new Response(JSON.stringify(fields(Date.now() - 3600_000)));
     return new Response('{}', { status: 404 });
   }
@@ -42,9 +43,9 @@ const env = {
   FILES: { async delete(keys) { deleted.push(...[].concat(keys)); } },
 };
 
-async function call(method, path, uid, body) {
+async function call(method, path, uid, body, verified = false) {
   const headers = { 'Content-Type': 'application/json', Origin: 'https://site.test' };
-  if (uid) headers.Authorization = `Bearer ${await tokenFor(uid)}`;
+  if (uid) headers.Authorization = `Bearer ${await tokenFor(uid, verified)}`;
   const res = await worker.fetch(new Request(`https://w.test${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), env);
   return { status: res.status, body: await res.json(), cors: res.headers.get('Access-Control-Allow-Origin') };
 }
@@ -100,4 +101,20 @@ test('hourly sweep removes only objects older than MAX_AGE_HOURS', async () => {
   await worker.scheduled({}, { ...env, FILES: files }, { waitUntil: (p) => { pending = p; } });
   await pending;
   assert.deepEqual(gone, ['old']);
+});
+
+const SHOPKEY = `SHOP23/${SENDER}/${TID}/0`;
+test('print-shop files: the owner needs a verified email (token claim), the uploader does not', async () => {
+  deleted.length = 0;
+  // unverified email account that owns the shop: refused
+  assert.equal((await call('POST', '/download-url', OWNER, { key: SHOPKEY }, false)).status, 403);
+  assert.match((await call('POST', '/download-url', OWNER, { key: SHOPKEY }, false)).body.error, /Verify your email/);
+  assert.deepEqual((await call('DELETE', '/file', OWNER, { keys: [SHOPKEY] }, false)).body, { deleted: 0, skipped: 1 });
+  // verified owner: allowed
+  assert.equal((await call('POST', '/download-url', OWNER, { key: SHOPKEY }, true)).status, 200);
+  assert.deepEqual((await call('DELETE', '/file', OWNER, { keys: [SHOPKEY] }, true)).body, { deleted: 1, skipped: 0 });
+  // the customer who uploaded it needs no verification at all
+  assert.equal((await call('POST', '/download-url', SENDER, { key: SHOPKEY }, false)).status, 200);
+  // and an anonymous customer can still upload into the shop
+  assert.equal((await call('POST', '/upload-url', SENDER, { boxId: 'SHOP23', tid: TID, index: 0, size: 10 }, false)).status, 200);
 });
