@@ -15,6 +15,7 @@
  *             only under their own uid, only up to MAX_FILE_BYTES.
  *   download  the box owner, or the uploader.
  *   delete    the box owner (after pickup), or the uploader (cleaning up a failed send).
+ *   Owners of print-shop inboxes must also have a verified email (the token's email_verified claim).
  *
  * Secrets (wrangler secret put): R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY.
  * Everything else is a plain var in wrangler.toml.
@@ -94,6 +95,11 @@ function r2Url(env, method, key, ttl, signedHeaders) {
   });
 }
 
+// Print-shop inboxes belong to registered accounts, and those must have a verified email.
+function requireVerifiedOwner(user, box) {
+  if (box.kind === 'shop' && !user.emailVerified) throw new HttpError(403, 'Verify your email to use a print shop');
+}
+
 const readBody = async (request) => { try { return await request.json(); } catch { throw new HttpError(400, 'expected a JSON body'); } };
 
 // ───────────── routes ─────────────
@@ -124,6 +130,7 @@ async function downloadUrl(request, env) {
   if (k.uid !== user.uid) {
     const box = await getBox(env, user.token, k.boxId);
     if (!box || box.ownerUid !== user.uid) throw new HttpError(403, 'not your file');
+    requireVerifiedOwner(user, box);
   }
   return { downloadUrl: await r2Url(env, 'GET', key, DOWNLOAD_TTL_S) };
 }
@@ -141,7 +148,7 @@ async function deleteFiles(request, env) {
     if (k.uid === user.uid) { allowed.push(key); continue; }
     if (!owned.has(k.boxId)) {
       const box = await getBox(env, user.token, k.boxId);
-      owned.set(k.boxId, !!box && box.ownerUid === user.uid);
+      owned.set(k.boxId, !!box && box.ownerUid === user.uid && (box.kind !== 'shop' || user.emailVerified));
     }
     if (owned.get(k.boxId)) allowed.push(key);
   }

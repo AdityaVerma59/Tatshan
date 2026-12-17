@@ -92,6 +92,7 @@ export async function verifyFirebaseJwt(token, projectId, jwks, nowSec = Math.fl
   return {
     uid: payload.sub,
     email: payload.email || '',
+    emailVerified: payload.email_verified === true,
     anonymous: !!(payload.firebase && payload.firebase.sign_in_provider === 'anonymous'),
   };
 }
