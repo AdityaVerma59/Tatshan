@@ -2,7 +2,8 @@ import { h, icon, button, pigeonImg, svgFromString, openSheet, toast, spinner, l
 import { qrSvg } from '../qr.js';
 import { history } from '../store.js';
 import { openPreview, printEntry, printFile, canPrintInBrowser } from '../print.js';
-import { authPanel } from '../auth-ui.js';
+import { authPanel, verifyPanel } from '../auth-ui.js';
+import { linkActions } from '../share.js';
 import { SETTINGS } from '../config.js';
 import {
   randomCode, groupCode, sendUrl, dateStr, timeStr, extLabel, initials, hueFor, saveBlob, sleep, fmtSize,
@@ -20,6 +21,8 @@ export default async function shop(root, ctx) {
   let acct; let profile = null; let uid;
   try {
     acct = backend.accounts.current();
+    // Signed in with an email that hasn't been verified yet: nothing in the shop is available until it is.
+    if (!acct.anonymous && !acct.verified) return unverified(root, ctx, acct);
     uid = await backend.uid();
     if (!acct.anonymous) profile = await backend.profile.get();
   } catch (e) { console.error(e); return lost(root, ctx, 'We couldn’t reach your shop. Check your connection and refresh.', false); }
@@ -49,6 +52,16 @@ export default async function shop(root, ctx) {
   // 3. First time: signing in comes first. This is the only place Tatshan asks anyone to sign in.
   if (acct.anonymous) return gate(root, ctx);
   return setup(root, ctx);
+}
+
+// ───────────── email not verified yet ─────────────
+function unverified(root, { backend, go }, acct) {
+  root.replaceChildren(
+    h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    h('h1', { class: 'page-title' }, 'Verify your email'),
+    h('p', { class: 'lead small' }, 'One quick step before you can set up your print shop.'),
+    h('div', { class: 'card' }, verifyPanel(backend, { email: acct.email, onVerified: () => go('#/') })));
+  return () => {};
 }
 
 // ───────────── sign-in gate (first time only) ─────────────
@@ -163,6 +176,7 @@ function showQr(box) {
       qrWrap(box.id),
       h('div', { class: 'code' }, groupCode(box.id)),
       h('p', { class: 'hint center' }, 'Works with any phone camera. No app, no sign-up.'),
+      linkActions(box.id, { title: box.name }),
       h('div', { class: 'row-gap center' },
         button('Print poster', { kind: 'primary', ic: 'print', onClick: () => printPoster(box) }),
         button('Save image', { ic: 'download', onClick: () => savePng(box) }))),
@@ -204,7 +218,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     h('div', { class: 'secure-text' },
       h('strong', {}, 'Sign in to protect your shop'),
       h('span', { class: 'muted' }, ' Right now it only lives in this browser. If you clear it or switch phones, you’d lose the shop and its QR.')),
-    button('Sign in', { kind: 'primary', onClick: () => openSheet({ title: 'Sign in to keep your shop', body: h('div', { class: 'sheet-pad' }, authPanel(backend, { onDone: async () => {
+    button('Sign in', { kind: 'primary', onClick: () => openSheet({ title: 'Sign in to keep your shop', body: h('div', { class: 'sheet-pad' }, authPanel(backend, { afterVerify: 'stay', onDone: async () => {
       try { await backend.profile.save({ shopId: box.id, name: box.name }); } catch (e) { console.error(e); }
       location.reload();
     } })) }) }));

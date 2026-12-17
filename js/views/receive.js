@@ -1,7 +1,9 @@
-import { h, icon, button, pigeonImg, svgFromString, toast, spinner } from '../ui.js';
+import { h, icon, button, pigeonImg, svgFromString, toast, spinner, openSheet } from '../ui.js';
 import { qrSvg } from '../qr.js';
+import { linkActions } from '../share.js';
 import {
   randomCode, groupCode, sendUrl, now, fmtDuration, fmtSize, extLabel, initials, hueFor, dateStr, timeStr, saveBlob, sleep,
+  isIOS, canShareFiles, shareFile, openBlob,
 } from '../util.js';
 import { openPreview } from '../print.js';
 import { SETTINGS } from '../config.js';
@@ -69,9 +71,10 @@ export default async function receive(root, ctx) {
     };
     const unseenCount = () => list.filter((t) => !seen.has(t.id)).length;
     const updateTitle = () => { const n = unseenCount(); document.title = `${n ? `(${n}) ` : ''}Receive files · Tatshan`; };
+    const fileKey = (f) => f.r2Key || f.ref || f.name;
     const loadBlob = async (f) => {
-      if (!blobs.has(f.ref || f.name)) blobs.set(f.ref || f.name, await backend.fetchFile(f));
-      return blobs.get(f.ref || f.name);
+      if (!blobs.has(fileKey(f))) blobs.set(fileKey(f), await backend.fetchFile(f));
+      return blobs.get(fileKey(f));
     };
 
     const newCode = async () => {
@@ -85,7 +88,8 @@ export default async function receive(root, ctx) {
     const qrBody = h('div', { class: 'qr-card card' },
       qr,
       h('div', { class: 'code', 'aria-label': 'Your code' }, groupCode(box.id)),
-      h('p', { class: 'muted center' }, 'Ask the sender to scan this with their phone camera, or open Tatshan and type the code.'),
+      h('p', { class: 'muted center' }, 'Ask the sender to scan this with their phone camera, open your link, or type the code in Tatshan.'),
+      linkActions(box.id),
       h('div', { class: 'qr-meta' },
         h('span', { class: 'meta-item' }, icon('clock', 16), left),
         button('New code', { kind: 'ghost', onClick: newCode })));
@@ -121,9 +125,53 @@ export default async function receive(root, ctx) {
     tick();
     const timer = setInterval(tick, 30000);
 
+    // iPhone and iPad Safari won't save a file from script once there has been a wait (a download is only
+    // allowed straight after a tap). So the files are fetched and checked first, then each one gets its own
+    // button: "Save to Files" (the share sheet) or "Open". The cloud copy is deleted once every file was handed over.
+    function saveSheet(t) {
+      const done = new Set();
+      const rows = [];
+      let sheet;
+      const finish = async () => {
+        sheet.close();
+        try { await backend.removeTransfer(box.id, t); toast('Saved and deleted from Tatshan'); } catch (e) { console.error(e); toast('Saved. We’ll clear it from Tatshan shortly.'); }
+      };
+      const mark = (i) => {
+        done.add(i); rows[i].classList.add('saved'); rows[i].querySelector('.saved-tick').hidden = false;
+        if (done.size === t.files.length) finish();
+      };
+      const items = t.files.map((f, i) => {
+        const blob = blobs.get(fileKey(f));
+        const row = h('li', { class: 'file-item file-row' },
+          h('span', { class: 'chip' }, extLabel(f.name)),
+          h('span', { class: 'file-name' }, f.name, h('span', { class: 'muted file-size' }, fmtSize(f.size))),
+          h('span', { class: 'saved-tick', hidden: true, role: 'img', 'aria-label': 'Done' }, icon('check', 18)),
+          h('div', { class: 'file-btns' },
+            canShareFiles(blob, f.name) && h('button', { class: 'btn primary slim', type: 'button', onClick: async () => {
+              try { if (await shareFile(blob, f.name)) mark(i); } catch { openBlob(blob); mark(i); }
+            } }, icon('share', 16), h('span', {}, 'Save to Files')),
+            h('button', { class: `btn ${canShareFiles(blob, f.name) ? 'secondary' : 'primary'} slim`, type: 'button', onClick: () => { openBlob(blob); mark(i); } }, icon('eye', 16), h('span', {}, 'Open'))));
+        rows[i] = row;
+        return row;
+      });
+      sheet = openSheet({
+        title: 'Your files are ready',
+        subtitle: `From ${t.senderName}. Tap Save to Files, then choose “Save to Files” in the menu.`,
+        body: h('div', { class: 'actions-sheet' },
+          h('ul', { class: 'file-list file-actions' }, items),
+          h('p', { class: 'hint' }, 'After you save, the files are deleted from Tatshan.')),
+      });
+    }
+
     async function download(t) {
       busy.add(t.id); render();
       try {
+        if (isIOS()) {
+          for (const f of t.files) await loadBlob(f);
+          markSeen(t);
+          saveSheet(t);
+          return;
+        }
         for (const f of t.files) {
           saveBlob(await loadBlob(f), f.name);
           await sleep(300);
