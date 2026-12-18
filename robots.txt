@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /verified
 
 Sitemap: https://tatshan.in/sitemap.xml

@@ -1,105 +1,138 @@
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-
-  <!-- Primary SEO -->
-  <title>Tatshan – Instant QR Code File Transfer | No Sign-up</title>
-
-  <meta name="description" content="Tatshan (तत्क्षण) lets you transfer files instantly using a QR code. No phone numbers, no sharing links, and no sign-up required. Perfect for individuals and print shops.">
-
+  <title>Tatshan · तत्क्षण — Send files instantly with a QR code</title>
+  <meta name="description" content="Tatshan sends files from phone to phone, or to a print shop, in seconds. Scan a QR code or type a 6-character code. No sign-up, no app. Files are deleted once downloaded, or after 6 hours.">
+  <link rel="canonical" href="https://tatshan.in/">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <meta name="googlebot" content="index, follow">
-  <meta name="author" content="Tatshan">
-  <meta name="application-name" content="Tatshan">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tatshan">
+  <meta property="og:title" content="Tatshan · तत्क्षण — Send files instantly with a QR code">
+  <meta property="og:description" content="Scan a QR code or type a short code and the file is already there. No sign-up. Made for print shops too.">
+  <meta property="og:url" content="https://tatshan.in/">
+  <meta property="og:image" content="https://tatshan.in/assets/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Tatshan · तत्क्षण — Send files instantly with a QR code">
+  <meta name="twitter:description" content="Scan a QR code or type a short code and the file is already there. No sign-up. Made for print shops too.">
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#262624" media="(prefers-color-scheme: dark)">
   <meta name="referrer" content="no-referrer">
-
-  <!-- Canonical URL -->
-  <link rel="canonical" href="https://tatshan.in/">
-
-  <!-- Open Graph / Facebook / WhatsApp -->
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Tatshan">
-  <meta property="og:title" content="Tatshan – Instant QR Code File Transfer">
-  <meta property="og:description" content="Transfer files instantly with a QR code. No phone numbers, no links, no sign-up. Simple and secure file sharing with Tatshan.">
-  <meta property="og:url" content="https://tatshan.in/">
-  <meta property="og:locale" content="en_IN">
-
-  <!-- Twitter / X -->
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Tatshan – Instant QR Code File Transfer">
-  <meta name="twitter:description" content="Send files instantly using QR codes. No phone numbers, links, or registration required.">
-
-  <!-- Structured Data: Web Application -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Tatshan",
-    "alternateName": "तत्क्षण",
-    "url": "https://tatshan.in/",
-    "description": "Tatshan is an instant QR code-based file transfer application. Share files without phone numbers, sharing links, or sign-up.",
-    "applicationCategory": "UtilitiesApplication",
-    "operatingSystem": "Web Browser",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "INR"
-    }
-  }
-  </script>
-
-  <!-- Favicon -->
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-
-  <!-- Font Preloading -->
   <link rel="preload" href="fonts/tiro-devanagari.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/tiro-latin.woff2" as="font" type="font/woff2" crossorigin>
-
-  <!-- Stylesheet -->
   <link rel="stylesheet" href="css/style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", "@id": "https://tatshan.in/#org", "name": "Tatshan", "alternateName": "तत्क्षण", "url": "https://tatshan.in/", "logo": "https://tatshan.in/assets/icon-512.png" },
+      { "@type": "WebSite", "@id": "https://tatshan.in/#site", "url": "https://tatshan.in/", "name": "Tatshan", "inLanguage": "en-IN", "publisher": { "@id": "https://tatshan.in/#org" } },
+      { "@type": "WebApplication", "name": "Tatshan", "url": "https://tatshan.in/", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any (web browser)", "browserRequirements": "Requires JavaScript",
+        "description": "Instant file transfer by QR code or short code, built for print shops, students and offices.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }, "publisher": { "@id": "https://tatshan.in/#org" } },
+      { "@type": "FAQPage", "mainEntity": [
+        { "@type": "Question", "name": "Do I need an account to send a file?", "acceptedAnswer": { "@type": "Answer", "text": "No. Senders and receivers use Tatshan without signing up. Print shops sign in once with Google or email so their shop and QR code stay theirs." } },
+        { "@type": "Question", "name": "How long are my files kept?", "acceptedAnswer": { "@type": "Answer", "text": "A file is deleted from Tatshan as soon as it has been downloaded. If nobody downloads it, it expires and is deleted automatically after 6 hours." } },
+        { "@type": "Question", "name": "How big can a file be?", "acceptedAnswer": { "@type": "Answer", "text": "Up to 50 MB per file and up to 50 files in one send." } },
+        { "@type": "Question", "name": "How do I send a file to a print shop?", "acceptedAnswer": { "@type": "Answer", "text": "Scan the QR code on the shop's counter, or open Tatshan and type the shop's 6-character code. Enter your name, choose your files and tap Send. They appear on the shop's screen instantly." } },
+        { "@type": "Question", "name": "Does Tatshan work on iPhone and Android?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Tatshan runs in the browser on iPhone, Android, tablets and computers. Nothing to install." } },
+        { "@type": "Question", "name": "Is it safe?", "acceptedAnswer": { "@type": "Answer", "text": "Files travel over an encrypted HTTPS connection, can only be opened by the inbox that received them, and are removed after download or after 6 hours." } }
+      ] }
+    ]
+  }
+  </script>
 </head>
-
 <body>
-
   <div id="demo-banner" class="demo-banner" hidden>
-    Demo mode: files only travel between tabs of this browser.
-    Add your Firebase keys in <code>js/config.js</code> to go live.
+    Demo mode: files only travel between tabs of this browser. Add your Firebase keys in <code>js/config.js</code> to go live.
   </div>
 
   <header class="top wrap">
-    <a class="logo" href="#/" aria-label="Tatshan home">
+    <a class="logo" href="/" aria-label="Tatshan home">
       <span class="logo-hi" lang="hi">तत्क्षण</span>
       <span class="logo-en">Tatshan</span>
     </a>
-
-    <a class="top-link" href="#/shop">For print shops</a>
+    <nav class="top-nav" aria-label="Main"><a class="top-link" href="/send">Send</a><a class="top-link" href="/receive">Receive</a><a class="top-link" href="/shop">For print shops</a></nav>
   </header>
 
   <main id="app" class="wrap" tabindex="-1">
-    <div class="center pad">
-      <span class="spinner" role="status" aria-label="Loading"></span>
-    </div>
+    <section class="hero hero-static">
+      <div class="hero-copy">
+        <h1>Send files to anyone, instantly.</h1>
+        <p class="lead">Tatshan moves files from one phone or computer to another with a QR code or a short code. No sign-up, no app to install.</p>
+        <p><a class="btn primary" href="/send">Send files</a> <a class="btn" href="/receive">Receive files</a></p>
+      </div>
+    </section>
   </main>
 
+  <div id="seo" class="seo wrap">
+    <section id="features" aria-labelledby="h-features">
+      <h2 id="h-features">Why people use Tatshan</h2>
+      <ul class="seo-grid">
+        <li><h3>QR code or short code</h3><p>Scan a QR code, or type a 6-character code. The file lands in the other person’s inbox in seconds.</p></li>
+        <li><h3>No sign-up for senders</h3><p>Nobody needs an account, a phone number or an app. Open the page and send.</p></li>
+        <li><h3>Deleted after pickup</h3><p>A file is removed the moment it’s downloaded, or automatically after 6 hours if nobody takes it.</p></li>
+        <li><h3>Up to 50 files, 50 MB each</h3><p>Send documents, photos, PDFs and presentations together in one go, from any phone or computer.</p></li>
+        <li><h3>Made for print shops</h3><p>One QR on the counter. Customers’ files appear with name and time, ready to preview, print or download.</p></li>
+        <li><h3>Works everywhere</h3><p>iPhone, Android, tablets and desktops. It runs in the browser, so there’s nothing to install.</p></li>
+      </ul>
+    </section>
+
+    <section id="how-it-works" aria-labelledby="h-how">
+      <h2 id="h-how">How it works</h2>
+      <div class="seo-cols">
+        <div>
+          <h3>Sending a file</h3>
+          <ol>
+            <li>The receiver opens <a href="/receive">Receive files</a> and shows their QR code.</li>
+            <li>You scan it, or open <a href="/send">Send files</a> and type their code.</li>
+            <li>Enter your name, choose your files and tap Send.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>For print shops</h3>
+          <ol>
+            <li><a href="/shop">Create your shop</a> once and print the QR poster.</li>
+            <li>Customers scan it and send their files from their phone.</li>
+            <li>Files appear on your screen. Preview, print or download them.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="use-cases" aria-labelledby="h-use">
+      <h2 id="h-use">Where Tatshan helps</h2>
+      <ul class="seo-tags">
+        <li><strong>Xerox and print shops</strong> collecting documents without WhatsApp</li>
+        <li><strong>Students</strong> handing in assignments and notes</li>
+        <li><strong>Offices and meetings</strong> sharing a file to a laptop in seconds</li>
+        <li><strong>Phone to computer</strong> moving photos and PDFs across</li>
+        <li><strong>Events and counters</strong> collecting forms and photos from visitors</li>
+      </ul>
+    </section>
+
+    <section id="faq" aria-labelledby="h-faq">
+      <h2 id="h-faq">Frequently asked questions</h2>
+      <details><summary>Do I need an account to send a file?</summary><p>No. Senders and receivers use Tatshan without signing up. Print shops sign in once with Google or email so their shop and QR code stay theirs.</p></details>
+      <details><summary>How long are my files kept?</summary><p>A file is deleted from Tatshan as soon as it has been downloaded. If nobody downloads it, it expires and is deleted automatically after 6 hours.</p></details>
+      <details><summary>How big can a file be?</summary><p>Up to 50 MB per file and up to 50 files in one send.</p></details>
+      <details><summary>How do I send a file to a print shop?</summary><p>Scan the QR code on the shop’s counter, or open Tatshan and type the shop’s 6-character code. Enter your name, choose your files and tap Send. They appear on the shop’s screen instantly.</p></details>
+      <details><summary>Does Tatshan work on iPhone and Android?</summary><p>Yes. Tatshan runs in the browser on iPhone, Android, tablets and computers. Nothing to install.</p></details>
+      <details><summary>Is it safe?</summary><p>Files travel over an encrypted HTTPS connection, can only be opened by the inbox that received them, and are removed after download or after 6 hours.</p></details>
+    </section>
+  </div>
+
   <footer class="foot wrap">
-    <p>Files are deleted the moment they're downloaded, or after 6 hours.</p>
+    <nav class="foot-nav" aria-label="Footer"><a href="/">Home</a><a href="/send">Send files</a><a href="/receive">Receive files</a><a href="/shop">For print shops</a><a href="/#faq">FAQ</a></nav>
+    <p>Files are deleted the moment they’re downloaded, or after 6 hours.</p>
   </footer>
 
-  <noscript>
-    <p class="wrap">
-      Tatshan requires JavaScript to transfer files.
-      Enable JavaScript to use instant QR code file sharing.
-    </p>
-  </noscript>
-
+  <noscript><p class="wrap">Tatshan needs JavaScript to run.</p></noscript>
   <script type="module" src="js/app.js"></script>
-
 </body>
 </html>
