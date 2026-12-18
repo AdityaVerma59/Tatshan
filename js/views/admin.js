@@ -72,7 +72,7 @@ export default async function admin(root, ctx) {
   root.replaceChildren(h('div', { class: 'center pad' }, spinner()));
 
   if (backend.mode !== 'firebase') {
-    root.replaceChildren(h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    root.replaceChildren(h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
       h('div', { class: 'card notice' }, h('h1', { class: 'page-title small' }, 'Admin needs Firebase'), h('p', { class: 'muted' }, 'Add your Firebase keys in js/config.js. The dashboard reads real usage data, which demo mode doesn’t have.')));
     return () => {};
   }
@@ -81,13 +81,13 @@ export default async function admin(root, ctx) {
   const acct = backend.accounts.current();
 
   if (acct.anonymous) {
-    root.replaceChildren(h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    root.replaceChildren(h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
       h('h1', { class: 'page-title' }, 'Admin'),
       h('div', { class: 'card' }, authPanel(backend, { intro: 'Sign in with the admin Google account.', onDone: () => ctx.rerender() })));
     return () => {};
   }
   if (!(await api.isAdmin())) {
-    root.replaceChildren(h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    root.replaceChildren(h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
       h('div', { class: 'card notice' },
         h('h1', { class: 'page-title small' }, 'Not an admin'),
         h('p', { class: 'muted' }, `${acct.email || 'This account'} doesn’t have admin access.`),
@@ -113,7 +113,7 @@ export default async function admin(root, ctx) {
       h('div', {}, h('p', { class: 'eyebrow' }, 'Admin'), h('h1', { class: 'page-title tight' }, 'Tatshan dashboard'), h('span', { class: 'muted small' }, acct.email)),
       h('div', { class: 'row-gap' },
         button('Refresh', { ic: 'clock', onClick: () => load() }),
-        button('Sign out', { kind: 'ghost', ic: 'logout', onClick: async () => { await backend.accounts.signOut(); location.hash = '#/'; location.reload(); } }))),
+        button('Sign out', { kind: 'ghost', ic: 'logout', onClick: async () => { await backend.accounts.signOut(); location.assign('/'); } }))),
     h('div', { class: 'card range' }, presets, h('div', { class: 'range-dates' }, fromIn, h('span', { class: 'muted' }, 'to'), toIn)),
     body);
 

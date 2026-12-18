@@ -2,7 +2,7 @@ import { h, icon, button, pigeonImg, svgFromString, toast, spinner, openSheet } 
 import { qrSvg } from '../qr.js';
 import { linkActions } from '../share.js';
 import {
-  randomCode, groupCode, sendUrl, now, fmtDuration, fmtSize, extLabel, initials, hueFor, dateStr, timeStr, saveBlob, sleep,
+  randomCode, groupCode, sendUrl, now, fmtDuration, fmtSize, extLabel, initials, hueFor, dateStr, timeStr, saveBlob, sleep, ensureVisible,
   isIOS, canShareFiles, shareFile, openBlob,
 } from '../util.js';
 import { openPreview } from '../print.js';
@@ -104,7 +104,7 @@ export default async function receive(root, ctx) {
     }
 
     root.replaceChildren(
-      h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+      h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
       h('h1', { class: 'page-title' }, 'Receive files'),
       fold, showQrBtn,
       incomingTitle,
@@ -211,6 +211,7 @@ export default async function receive(root, ctx) {
             h('span', { class: 'chip' }, extLabel(f.name)),
             h('span', { class: 'file-name' }, f.name),
             h('span', { class: 'muted nowrap' }, fmtSize(f.size)),
+            h('button', { class: 'icon-btn small', type: 'button', 'aria-label': `Download ${f.name}`, title: 'Download this file', onClick: async () => { try { saveBlob(await loadBlob(f), f.name); markSeen(t); } catch (err) { console.error(err); toast('Couldn’t download that file.', { kind: 'error' }); } } }, icon('download', 18)),
             h('button', { class: 'icon-btn small', type: 'button', 'aria-label': `Preview ${f.name}`, title: 'Preview', onClick: () => openPreview(entry, i, { onOpen: () => markSeen(t) }) }, icon('eye', 18))))),
           h('div', { class: 'row-gap' },
             h('button', { class: 'btn primary', disabled: working, onClick: () => download(t) },
@@ -230,11 +231,8 @@ export default async function receive(root, ctx) {
       if (fresh.length) {
         toast(`${fresh[0].senderName} sent ${fresh[0].files.length === 1 ? 'a file' : `${fresh[0].files.length} files`}`);
         setFolded(true);
-        // Let the QR card finish folding, then bring the newest file into view.
-        setTimeout(() => {
-          const el = incoming.querySelector(`[data-id="${fresh[0].id}"]`) || incomingTitle;
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 380);
+        // Let the QR card finish folding, then bring the newest file into view (only if it isn't already).
+        setTimeout(() => ensureVisible(incoming.querySelector(`[data-id="${fresh[0].id}"]`) || incomingTitle), 420);
       } else if (!l.length && fold.classList.contains('folded')) {
         setFolded(false, false); // everything collected: show the QR again for the next sender
       } else if (!fold.classList.contains('folded') && l.length && !fold.dataset.autofolded) {

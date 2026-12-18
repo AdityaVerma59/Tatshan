@@ -2,7 +2,7 @@ import { h, icon, button, pigeonImg, openSheet, toast, spinner } from '../ui.js'
 import { openPreview } from '../print.js';
 import { authPanel } from '../auth-ui.js';
 import { SETTINGS } from '../config.js';
-import { normalizeCode, isValidCode, codeFromScan, fmtSize, extLabel, keepAwake } from '../util.js';
+import { normalizeCode, isValidCode, codeFromScan, fmtSize, extLabel, keepAwake, ensureVisible } from '../util.js';
 
 const MAX_BYTES = SETTINGS.MAX_FILE_MB * 1024 * 1024;
 
@@ -20,7 +20,7 @@ export function enterCodeView(root, { go }) {
   });
   const codeError = h('p', { class: 'error', role: 'alert' });
 
-  const open = (code) => go(`#/send/${code}`);
+  const open = (code) => go(`/send/${code}`);
   const submitCode = () => {
     const code = normalizeCode(codeInput.value);
     if (!isValidCode(code)) { codeError.textContent = "That doesn't look right. Codes are 6 to 8 letters and numbers."; codeInput.focus(); return; }
@@ -30,7 +30,7 @@ export function enterCodeView(root, { go }) {
   codeInput.addEventListener('input', () => { codeError.textContent = ''; });
 
   root.replaceChildren(
-    h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
     h('h1', { class: 'page-title' }, 'Send files'),
     h('p', { class: 'lead small' }, "Scan the receiver's QR code or type their code. Next you add your name and choose your files."),
     h('div', { class: 'card stack' },
@@ -87,7 +87,7 @@ function showSent(card, tid, sentFiles, box, receiverName, backend, go, setUnwat
   const title = h('h2', { class: 'sent-title' }, 'On its way…');
   const text = h('p', { class: 'muted' }, `Waiting for ${receiverName === 'a Tatshan inbox' ? 'the receiver' : receiverName} to pick up your ${count === 1 ? 'file' : `${count} files`}.`);
   const note = h('p', { class: 'hint' }, `If it isn't picked up, it disappears on its own after ${SETTINGS.EXPIRY_HOURS} hours.`);
-  const again = button('Send more files', { kind: 'secondary', onClick: () => go('#/send') });
+  const again = button('Send more files', { kind: 'secondary', onClick: () => go('/send') });
   const done = h('div', { class: 'sent-actions' });
   const look = button(count === 1 ? 'Preview what I sent' : `Preview what I sent (${count})`, { kind: 'ghost', ic: 'eye',
     onClick: () => openPreview({ files: sentFiles.map((f) => ({ name: f.name, size: f.size, type: f.type, blob: f })) }) });
@@ -117,11 +117,11 @@ export async function compose(root, { backend, params, go }) {
   try { box = await backend.getBox(boxId); } catch { box = null; }
   if (!box) {
     root.replaceChildren(
-      h('a', { class: 'back', href: '#/send' }, icon('back', 18), 'Back'),
+      h('a', { class: 'back', href: '/send' }, icon('back', 18), 'Back'),
       h('div', { class: 'card notice' },
         h('h1', { class: 'page-title small' }, "We couldn't find that code"),
         h('p', { class: 'muted' }, "It may have been typed wrong, or the receiver's inbox has expired. Ask them to show a fresh QR code."),
-        button('Try another code', { kind: 'primary', onClick: () => go('#/send') })));
+        button('Try another code', { kind: 'primary', onClick: () => go('/send') })));
     return () => {};
   }
 
@@ -170,7 +170,7 @@ export async function compose(root, { backend, params, go }) {
   renderAuth();
 
   root.replaceChildren(
-    h('a', { class: 'back', href: '#/send' }, icon('back', 18), 'Back'),
+    h('a', { class: 'back', href: '/send' }, icon('back', 18), 'Back'),
     h('h1', { class: 'page-title' }, 'Send files'),
     h('p', { class: 'to-line' }, h('span', { class: 'bubble xs' }, icon(box.kind === 'shop' ? 'store' : 'user', 16)), 'Sending to ', h('strong', {}, receiverName)),
     body, authSection);
@@ -198,6 +198,7 @@ export async function compose(root, { backend, params, go }) {
     }
     error.textContent = [...new Set(problems)].join(' ');
     refresh();
+    if (problems.length) ensureVisible(error);
   }
 
   picker.addEventListener('change', () => { addFiles([...picker.files]); picker.value = ''; });
@@ -233,6 +234,7 @@ export async function compose(root, { backend, params, go }) {
         h('p', { class: 'progress-title' }, 'Sending…'),
         h('div', { class: 'bar' }, bar),
         h('p', { class: 'muted' }, pct, ` · ${files.length} file${files.length > 1 ? 's' : ''}`)));
+    ensureVisible(card);
     try {
       const sentFiles = files.slice();
       const tid = await backend.send({
@@ -240,10 +242,12 @@ export async function compose(root, { backend, params, go }) {
         onProgress: (p) => { const v = Math.round(p * 100); bar.style.width = `${v}%`; pct.textContent = `${v}%`; },
       });
       showSent(card, tid, sentFiles, box, receiverName, backend, go, (u) => { unwatch = u; });
+      ensureVisible(card);
     } catch (e) {
       console.error(e);
       sending = false; showForm();
       error.textContent = "Couldn't send. Check your connection and try again.";
+      ensureVisible(error);
     } finally { release(); }
   }
 

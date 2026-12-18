@@ -11,7 +11,7 @@ function actionCard(href, ic, title, text) {
 }
 
 export default function home(root) {
-  document.title = 'Tatshan · तत्क्षण — instant file transfer';
+  
   root.replaceChildren(
     h('section', { class: 'hero' },
       pigeonImg('hero-pigeon'),
@@ -20,9 +20,9 @@ export default function home(root) {
         h('h1', {}, 'Send files to anyone, instantly.'),
         h('p', { class: 'lead' }, 'No phone numbers, no links, no sign-up. Scan a QR code and the file is already there.'))),
     h('div', { class: 'cards' },
-      actionCard('#/send', 'send', 'Send files', 'Scan a QR code or type a short code.'),
-      actionCard('#/receive', 'receive', 'Receive files', 'Show your QR code and get files instantly.')),
-    h('a', { class: 'shop-banner', href: '#/shop' },
+      actionCard('/send', 'send', 'Send files', 'Scan a QR code or type a short code.'),
+      actionCard('/receive', 'receive', 'Receive files', 'Show your QR code and get files instantly.')),
+    h('a', { class: 'shop-banner', href: '/shop' },
       h('span', { class: 'bubble soft' }, icon('print', 22)),
       h('span', { class: 'action-text' },
         h('span', { class: 'action-title' }, 'Run a print shop?'),

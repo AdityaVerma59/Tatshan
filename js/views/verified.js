@@ -15,14 +15,14 @@ export default async function verified(root, { backend, go, rerender }) {
       h('h1', { class: 'page-title small' }, 'Thanks, one more step'),
       h('p', { class: 'muted' }, 'If you just verified your email, go back to the device where you signed up. It continues by itself. You can also sign in here with the same email.'),
       h('div', { class: 'row-gap' },
-        button('Sign in as a print shop', { kind: 'primary', onClick: () => go('#/shop') }),
-        button('Go to Tatshan', { kind: 'ghost', onClick: () => go('#/') }))));
+        button('Sign in as a print shop', { kind: 'primary', onClick: () => go('/shop') }),
+        button('Go to Tatshan', { kind: 'ghost', onClick: () => go('/') }))));
     return () => {};
   }
 
   let ok = false;
   try { ok = await backend.accounts.checkVerified(); } catch (e) { console.error(e); }
-  if (ok) { toast('Email verified'); go('#/'); return () => {}; }
+  if (ok) { toast('Email verified'); go('/'); return () => {}; }
 
   root.replaceChildren(h('div', { class: 'card notice' },
     h('h1', { class: 'page-title small' }, 'Not verified yet'),

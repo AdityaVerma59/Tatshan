@@ -6,7 +6,7 @@ import { authPanel, verifyPanel } from '../auth-ui.js';
 import { linkActions } from '../share.js';
 import { SETTINGS } from '../config.js';
 import {
-  randomCode, groupCode, sendUrl, dateStr, timeStr, extLabel, initials, hueFor, saveBlob, sleep, fmtSize,
+  randomCode, groupCode, sendUrl, dateStr, timeStr, extLabel, initials, hueFor, saveBlob, sleep, fmtSize, ensureVisible,
 } from '../util.js';
 
 const KEY = 'tatshan.shop'; // only a hint on this device. The real link between a person and their shop lives in their account.
@@ -57,17 +57,17 @@ export default async function shop(root, ctx) {
 // ───────────── email not verified yet ─────────────
 function unverified(root, { backend, go }, acct) {
   root.replaceChildren(
-    h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
     h('h1', { class: 'page-title' }, 'Verify your email'),
     h('p', { class: 'lead small' }, 'One quick step before you can set up your print shop.'),
-    h('div', { class: 'card' }, verifyPanel(backend, { email: acct.email, onVerified: () => go('#/') })));
+    h('div', { class: 'card' }, verifyPanel(backend, { email: acct.email, onVerified: () => go('/') })));
   return () => {};
 }
 
 // ───────────── sign-in gate (first time only) ─────────────
 function gate(root, { backend, rerender }) {
   root.replaceChildren(
-    h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
     h('h1', { class: 'page-title' }, 'Set up your print shop'),
     h('p', { class: 'lead small' }, 'Sign in once so your shop, its QR code and its history stay yours, even if you switch phones or clear your browser.'),
     h('div', { class: 'card' }, authPanel(backend, { onDone: () => rerender() })),
@@ -87,7 +87,7 @@ function setup(root, { backend, rerender }) {
       try {
         let box = null;
         for (let i = 0; i < 6 && !box; i++) {
-          try { box = await backend.createBox({ id: randomCode(8), kind: 'shop', name }); } catch (e) { if (e.code !== 'exists') throw e; }
+          try { box = await backend.createBox({ id: randomCode(6), kind: 'shop', name }); } catch (e) { if (e.code !== 'exists') throw e; }
         }
         if (!box) throw new Error('no id');
         await backend.profile.save({ shopId: box.id, name }); // ties the shop to the account, not the browser
@@ -103,7 +103,7 @@ function setup(root, { backend, rerender }) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') create.click(); });
   const acct = backend.accounts.current();
   root.replaceChildren(
-    h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
     h('h1', { class: 'page-title' }, 'Name your print shop'),
     h('p', { class: 'lead small' }, `Signed in as ${acct.email || acct.name || 'your account'}. One QR code for your counter: customers scan it, send files, and you see them appear instantly.`),
     h('div', { class: 'card stack' },
@@ -120,7 +120,7 @@ function setup(root, { backend, rerender }) {
 
 function lost(root, { backend, rerender }, message, canReset) {
   root.replaceChildren(
-    h('a', { class: 'back', href: '#/' }, icon('back', 18), 'Back'),
+    h('a', { class: 'back', href: '/' }, icon('back', 18), 'Back'),
     h('div', { class: 'card notice' },
       h('h1', { class: 'page-title small' }, 'Can’t open your shop'),
       h('p', { class: 'muted' }, message),
@@ -225,7 +225,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
 
   const account = signedIn && h('div', { class: 'acct' },
     h('span', { class: 'muted' }, acct.email || acct.name || 'Signed in'),
-    button('Sign out', { kind: 'ghost', ic: 'logout', onClick: async () => { await backend.accounts.signOut(); location.hash = '#/'; location.reload(); } }));
+    button('Sign out', { kind: 'ghost', ic: 'logout', onClick: async () => { await backend.accounts.signOut(); location.assign('/'); } }));
 
   root.replaceChildren(...[
     secure,
@@ -276,8 +276,9 @@ async function dashboard(root, { backend, rerender }, box, acct) {
         h('span', { class: 'msg-line' }, refs.file, refs.more),
         refs.state),
       h('span', { class: 'msg-time' }, refs.date, refs.time));
-    const row = h('div', { class: 'row' }, h('div', { class: 'row-inner' }, btn));
-    row._refs = refs; row._btn = btn;
+    const dl = h('button', { class: 'icon-btn row-dl', type: 'button', title: 'Download', 'aria-label': 'Download files', onClick: () => { const e = row._entry; if (e && e.status === 'ready') { markSeen(e); downloadFiles(e.files); } } }, icon('download', 20));
+    const row = h('div', { class: 'row' }, h('div', { class: 'row-inner' }, btn, dl));
+    row._refs = refs; row._btn = btn; row._dl = dl;
     return row;
   }
   function updateRow(row, e) {
@@ -285,6 +286,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     row._entry = e;
     const unseen = !e.seen && e.status !== 'receiving';
     row._btn.classList.toggle('unseen', unseen);
+    row._dl.hidden = e.status !== 'ready';
     r.unread.hidden = !unseen;
     r.avatar.textContent = initials(e.senderName);
     r.avatar.style.setProperty('--h', hueFor(e.senderName));
@@ -304,9 +306,10 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     entries = list;
     const ids = new Set(list.map((e) => e.id));
     for (const [id, el] of rows) if (!ids.has(id)) { el.remove(); rows.delete(id); }
+    let arrived = null;
     list.forEach((e, i) => {
       let el = rows.get(e.id);
-      if (!el) { el = buildRow(); rows.set(e.id, el); if (!first) el.classList.add('enter'); }
+      if (!el) { el = buildRow(); rows.set(e.id, el); if (!first) { el.classList.add('enter'); arrived = arrived || el; } }
       updateRow(el, e);
       const at = listEl.children[i];
       if (at !== el) listEl.insertBefore(el, at || null);
@@ -316,6 +319,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     countEl.textContent = list.length ? `· ${list.length}` : '';
     first = false;
     updateTitle();
+    if (arrived) setTimeout(() => ensureVisible(arrived), 560); // a new file never lands out of sight
   }
   const reload = async () => { if (!dead) renderList(await history.all()); };
 
@@ -347,13 +351,23 @@ async function dashboard(root, { backend, rerender }, box, acct) {
           h('span', { class: 'chip' }, extLabel(f.name)),
           h('span', { class: 'file-name' }, f.name, h('span', { class: 'muted file-size' }, fmtSize(f.size))),
           h('div', { class: 'file-btns' },
-            h('button', { class: 'btn secondary slim', type: 'button', onClick: () => { sheet.close(); openPreview(e, i); } }, icon('eye', 16), h('span', {}, 'Preview')),
-            h('button', { class: 'btn primary slim', type: 'button', onClick: () => { sheet.close(); printFile(f).catch(failPrint); } }, icon('print', 16), h('span', {}, 'Print')))))),
+            h('button', { class: 'btn secondary slim', type: 'button', onClick: () => { sheet.close(); openPreview(e, i, { print: true }); } }, icon('eye', 16), h('span', {}, 'Preview')),
+            h('button', { class: 'btn primary slim', type: 'button', onClick: () => { sheet.close(); printFile(f).catch(failPrint); } }, icon('print', 16), h('span', {}, 'Print')),
+            h('button', { class: 'btn secondary slim', type: 'button', onClick: () => downloadFiles([f]) }, icon('download', 16), h('span', {}, 'Download')))))),
         total > 1 && h('div', { class: 'action-pair all' },
-          button(`Preview all ${total}`, { kind: 'secondary', ic: 'eye', onClick: () => { sheet.close(); openPreview(e, 0); } }),
+          button(`Download all ${total}`, { kind: 'secondary', ic: 'download', onClick: () => downloadFiles(e.files) }),
+          button(`Preview all ${total}`, { kind: 'secondary', ic: 'eye', onClick: () => { sheet.close(); openPreview(e, 0, { print: true }); } }),
           button(`Print all ${total}`, { kind: 'primary', ic: 'print', onClick: () => { sheet.close(); printEntry(e, (i, n, f) => toast(`Printing ${i + 1} of ${n}: ${f.name}`)).catch(failPrint); } })),
         total > 1 && e.files.some((f) => !canPrintInBrowser(f)) && h('p', { class: 'hint' }, 'Word, Excel and PowerPoint files are saved instead, so you can print them from their own app.')),
     });
+  }
+  // Save straight to the device (no preview needed). One file at a time with a short gap, which browsers
+  // accept as separate downloads; on iPhone the share sheet takes over (see saveBlob).
+  async function downloadFiles(list) {
+    for (let i = 0; i < list.length; i++) {
+      try { saveBlob(list[i].blob, list[i].name); } catch (err) { console.error(err); toast('Couldn’t download that file.', { kind: 'error' }); }
+      if (i < list.length - 1) await sleep(500);
+    }
   }
   const failPrint = (err) => { console.error(err); toast('Couldn’t print that file.', { kind: 'error' }); };
 
