@@ -22,6 +22,8 @@
  */
 import { presign, verifyFirebaseJwt, parseKey, buildKey } from './lib.js';
 
+const maxAgeMs = (env) => Number(env.MAX_AGE_HOURS || 6) * 3600_000;
+const isExpired = (uploadedMs, env) => Date.now() - uploadedMs >= maxAgeMs(env);
 const UPLOAD_TTL_S = 15 * 60;
 const DOWNLOAD_TTL_S = 5 * 60;
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -132,6 +134,14 @@ async function downloadUrl(request, env) {
     if (!box || box.ownerUid !== user.uid) throw new HttpError(403, 'not your file');
     requireVerifiedOwner(user, box);
   }
+  // Expiry is enforced here, not just by the hourly sweep: an object older than the limit is never
+  // handed out (and is deleted on the spot), even if the sweep hasn't reached it yet.
+  const head = await env.FILES.head(key);
+  if (!head) throw new HttpError(404, 'that file is gone (already picked up, or expired)');
+  if (isExpired(head.uploaded.getTime(), env)) {
+    try { await env.FILES.delete(key); } catch (e) { console.error('[expire] delete failed', key, e); }
+    throw new HttpError(410, 'that file has expired');
+  }
   return { downloadUrl: await r2Url(env, 'GET', key, DOWNLOAD_TTL_S) };
 }
 
@@ -156,17 +166,21 @@ async function deleteFiles(request, env) {
   return { deleted: allowed.length, skipped: keys.length - allowed.length };
 }
 
-// Hourly sweep: anything older than MAX_AGE_HOURS goes, whether or not anyone picked it up.
+// Sweep (every 15 minutes): anything older than MAX_AGE_HOURS goes, picked up or not. Only objects
+// whose own upload time is past the limit are touched, so nothing is deleted early. A failed batch is
+// logged and simply retried on the next run (and expired files are refused at download time anyway).
 async function sweep(env) {
-  const cutoff = Date.now() - Number(env.MAX_AGE_HOURS || 7) * 3600_000;
-  let cursor; let removed = 0;
+  let cursor; let removed = 0; let failed = 0;
   do {
     const page = await env.FILES.list({ cursor, limit: 1000 });
-    const old = page.objects.filter((o) => o.uploaded.getTime() < cutoff).map((o) => o.key);
-    if (old.length) { await env.FILES.delete(old); removed += old.length; }
+    const old = page.objects.filter((o) => isExpired(o.uploaded.getTime(), env)).map((o) => o.key);
+    for (let i = 0; i < old.length; i += 500) {
+      const batch = old.slice(i, i + 500);
+      try { await env.FILES.delete(batch); removed += batch.length; } catch (e) { failed += batch.length; console.error('[sweep] delete failed', e); }
+    }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
-  console.log(`[sweep] removed ${removed} expired object(s)`);
+  console.log(`[sweep] removed ${removed} expired object(s), ${failed} failed (will retry)`);
 }
 
 const routes = {
