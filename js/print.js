@@ -24,7 +24,7 @@ export const canPrintInBrowser = (file) => ['pdf', 'image', 'text'].includes(kin
 // `entry.files[i]` may carry a ready `blob`, or a `load()` that fetches one on demand (receiver side,
 // where files are still in the cloud). Every file in the entry can be reached: arrows, keyboard,
 // or the file tabs along the bottom.
-export function openPreview(entry, start = 0, { onOpen } = {}) {
+export function openPreview(entry, start = 0, { onOpen, print = false, download = true } = {}) {
   let idx = start;
   let url = null;
   let ticket = 0;
@@ -35,6 +35,16 @@ export function openPreview(entry, start = 0, { onOpen } = {}) {
   const body = h('div', { class: 'pv-body' });
   const prev = h('button', { class: 'icon-btn', 'aria-label': 'Previous file', onClick: () => go(-1) }, icon('prev'));
   const next = h('button', { class: 'icon-btn', 'aria-label': 'Next file', onClick: () => go(1) }, icon('next'));
+  const blobOf = async (f) => f.blob || (f.blob = await f.load());
+  const tool = (label, ic, cls, fn) => h('button', { class: `btn slim pv-tool ${cls}`, type: 'button', 'aria-label': label, title: label, onClick: fn }, icon(ic, 17), h('span', { class: 'pv-tool-text' }, label));
+  const downloadBtn = download ? tool('Download', 'download', 'secondary', async () => {
+    const f = files[idx];
+    try { saveBlob(await blobOf(f), f.name); } catch (e) { console.error(e); toast('Couldn’t download that file.', { kind: 'error' }); }
+  }) : null;
+  const printBtn = print ? tool('Print', 'print', 'primary', async () => {
+    const f = files[idx];
+    try { await printFile({ ...f, blob: await blobOf(f) }); } catch (e) { console.error(e); toast('Couldn’t print that file.', { kind: 'error' }); }
+  }) : null;
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close preview', onClick: close }, icon('x'));
   const tabs = files.length > 1
     ? h('div', { class: 'pv-tabs', role: 'tablist' }, files.map((f, i) => h('button', {
@@ -45,6 +55,7 @@ export function openPreview(entry, start = 0, { onOpen } = {}) {
     h('div', { class: 'pv-bar' },
       h('div', { class: 'pv-name' }, title, counter),
       files.length > 1 && h('div', { class: 'pv-nav' }, prev, next),
+      (printBtn || downloadBtn) && h('div', { class: 'pv-tools' }, printBtn, downloadBtn),
       closeBtn),
     body, tabs);
 

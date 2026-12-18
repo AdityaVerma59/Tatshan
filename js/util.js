@@ -6,7 +6,7 @@ let offset = 0;
 export const now = () => Date.now() + offset;
 export async function syncClock() {
   try {
-    const res = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' });
+    const res = await fetch('/', { method: 'HEAD', cache: 'no-store' });
     const d = Date.parse(res.headers.get('date') || '');
     if (!Number.isNaN(d)) offset = d - Date.now();
   } catch { /* offline or file:// — fall back to local time */ }
@@ -30,29 +30,33 @@ export function groupCode(c) {
   const mid = Math.ceil(c.length / 2);
   return `${c.slice(0, mid)} ${c.slice(mid)}`;
 }
-// A short link like https://tatshan.in/ABC234 (same alphabet rules as isValidCode, so it can never
-// collide with /send, /shop, /receive...). Needs the host to serve index.html for unknown paths.
-export const CODE_PATH = /^\/([A-HJKMNP-Z2-9]{6,8})\/?$/i;
+// Clean links: https://tatshan.in/ABC234 (same alphabet as isValidCode, so a code can never collide with
+// /send, /shop, /receive...). Needs the host to serve index.html for unknown paths (render.yaml does).
+export const CODE_PATH = /^\/(?:send\/)?([A-HJKMNP-Z2-9]{6,8})\/?$/i;
 
-// The site's own address, as visitors should see it (never "/ABC234" when someone arrived by a short link).
-export function baseUrl() {
-  return `${location.origin}${CODE_PATH.test(location.pathname) ? '/' : location.pathname}`;
-}
-// The link inside every QR code. Kept as it always was so printed QR codes keep working.
+// The link inside every QR code and the one people copy and share. Old QR codes and links
+// ("/#/send/CODE") still work: app.js rewrites them to the clean form when they are opened.
 export function sendUrl(code) {
-  return `${baseUrl()}#/send/${code}`;
+  return `${location.origin}/${code}`;
 }
-// The link people copy and share. Hash form works on any host; set SETTINGS.PATH_LINKS = true once the
-// host rewrites unknown paths to index.html (render.yaml does) to share the shorter /CODE form.
-export function shareUrl(code) {
-  return SETTINGS.PATH_LINKS === true ? `${location.origin}/${code}` : sendUrl(code);
-}
+export const shareUrl = sendUrl;
 // Pull a code out of whatever a scanner returned: a full link in any of our forms, or a raw code.
 export function codeFromScan(text) {
   const s = String(text).trim();
-  const m = s.match(/#\/(?:send\/)?([A-Za-z0-9]+)\/?$/) || s.match(/^https?:\/\/[^/]+\/([A-Za-z0-9]{6,8})\/?(?:[?#].*)?$/);
+  const m = s.match(/#\/(?:send\/)?([A-Za-z0-9]+)\/?$/) || s.match(/^https?:\/\/[^/]+\/(?:send\/)?([A-Za-z0-9]{6,8})\/?(?:[?#].*)?$/);
   const code = normalizeCode(m ? m[1] : s);
   return isValidCode(code) ? code : null;
+}
+
+// Scroll `el` into view only if it isn't already fully visible. Smooth, and never when nothing needs to move,
+// so new files and progress can appear without yanking the page around.
+export function ensureVisible(el, margin = 12) {
+  if (!el || !el.isConnected) return;
+  const r = el.getBoundingClientRect();
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  if (r.top >= margin && r.bottom <= vh - margin) return;
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: r.height > vh - margin * 2 ? 'start' : 'nearest' });
 }
 
 // ---- formatting ----

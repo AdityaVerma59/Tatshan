@@ -82,7 +82,7 @@ export async function createFirebaseBackend() {
   };
   // Where the link in the verification email sends people afterwards (this domain must be listed under
   // Firebase → Authentication → Settings → Authorized domains).
-  const verifyLink = () => ({ url: `${location.origin}/#/verified`, handleCodeInApp: false });
+  const verifyLink = () => ({ url: `${location.origin}/verified`, handleCodeInApp: false });
 
   const accounts = {
     current: accountInfo,

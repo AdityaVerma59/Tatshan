@@ -156,7 +156,7 @@ export function authPanel(backend, { onDone, intro, afterVerify = 'home' } = {})
     if (acct && !acct.anonymous && !acct.verified) {
       root.replaceChildren(verifyPanel(backend, {
         email: acct.email, mailSent: acct.mailSent,
-        onVerified: (a) => { if (afterVerify === 'home') { location.hash = '#/'; } else if (onDone) onDone(a); },
+        onVerified: (a) => { if (afterVerify === 'home') { location.assign('/'); } else if (onDone) onDone(a); },
       }));
       return;
     }
