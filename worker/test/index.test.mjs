@@ -39,8 +39,11 @@ globalThis.fetch = async (url) => {
 const deleted = [];
 const env = {
   FIREBASE_PROJECT_ID: 'proj', ALLOWED_ORIGIN: 'https://site.test', R2_ACCOUNT_ID: 'acct', R2_BUCKET_NAME: 'bkt',
-  R2_ACCESS_KEY_ID: 'k', R2_SECRET_ACCESS_KEY: 's', MAX_FILE_BYTES: '52428800', MAX_AGE_HOURS: '7',
-  FILES: { async delete(keys) { deleted.push(...[].concat(keys)); } },
+  R2_ACCESS_KEY_ID: 'k', R2_SECRET_ACCESS_KEY: 's', MAX_FILE_BYTES: '52428800', MAX_AGE_HOURS: '6',
+  FILES: {
+    async delete(keys) { deleted.push(...[].concat(keys)); },
+    async head(key) { return key.endsWith('/9') ? { uploaded: new Date(Date.now() - 7 * 3600_000) } : key.endsWith('/8') ? null : { uploaded: new Date() }; },
+  },
 };
 
 async function call(method, path, uid, body, verified = false) {
@@ -86,21 +89,33 @@ test('delete: receiver can clean up after pickup, strangers cannot', async () =>
   assert.deepEqual(deleted, [KEY, KEY]);
 });
 
-test('hourly sweep removes only objects older than MAX_AGE_HOURS', async () => {
+test('download-url: expired objects are refused (410) and deleted, missing ones 404', async () => {
+  deleted.length = 0;
+  const old = `BOXOK1/${SENDER}/${TID}/9`;
+  assert.equal((await call('POST', '/download-url', OWNER, { key: old })).status, 410);
+  assert.deepEqual(deleted, [old]);
+  assert.equal((await call('POST', '/download-url', OWNER, { key: `BOXOK1/${SENDER}/${TID}/8` })).status, 404);
+});
+
+test('sweep removes only objects older than MAX_AGE_HOURS, and survives a failed delete', async () => {
   const gone = [];
   const hr = 3600_000;
   const files = {
     list: async () => ({ truncated: false, objects: [
       { key: 'old', uploaded: new Date(Date.now() - 8 * hr) },
       { key: 'fresh', uploaded: new Date(Date.now() - 1 * hr) },
-      { key: 'edge', uploaded: new Date(Date.now() - 6.5 * hr) },
+      { key: 'edge', uploaded: new Date(Date.now() - 5.9 * hr) },
+      { key: 'justpast', uploaded: new Date(Date.now() - 6.1 * hr) },
     ] }),
     delete: async (k) => { gone.push(...[].concat(k)); },
   };
   let pending;
   await worker.scheduled({}, { ...env, FILES: files }, { waitUntil: (p) => { pending = p; } });
   await pending;
-  assert.deepEqual(gone, ['old']);
+  assert.deepEqual(gone, ['old', 'justpast']);
+  // a failing delete must not throw out of the sweep
+  await worker.scheduled({}, { ...env, FILES: { ...files, delete: async () => { throw new Error('r2 down'); } } }, { waitUntil: (p) => { pending = p; } });
+  await pending;
 });
 
 const SHOPKEY = `SHOP23/${SENDER}/${TID}/0`;
