@@ -677,3 +677,6 @@ html { scroll-behavior: smooth; scroll-padding-top: 12px; }
 .progress-phase { margin: 0; }
 @keyframes ring-spin { to { transform: rotate(270deg); } }
 @media (prefers-reduced-motion: reduce) { .ring.wait svg { animation-duration: 3s; } }
+
+.seo-intro { color: var(--muted); font-size: 15px; margin: 0 0 4px; }
+.seo-intro strong { color: var(--text); }
