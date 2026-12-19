@@ -165,7 +165,12 @@ async function boot() {
   }
   backendUp(backend);
 
-  if (backend.mode === 'demo') document.getElementById('demo-banner').hidden = false;
+  if (backend.mode === 'demo') {
+    // Developer-only notice, written by script (not in the page source) so search engines never read it.
+    const b = document.getElementById('demo-banner');
+    b.replaceChildren('Demo mode: files only travel between tabs of this browser. Add your Firebase keys in ', Object.assign(document.createElement('code'), { textContent: 'js/config.js' }), ' to go live.');
+    b.hidden = false;
+  }
   else syncClock();
   // Count this visit for the admin's traffic numbers (once per person per day). Never for the admin page itself.
   if (backend.mode === 'firebase' && !/^\/admin/.test(location.pathname)) backend.stats.logVisit();
