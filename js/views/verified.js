@@ -2,7 +2,7 @@
 import { h, button, icon, spinner, toast } from '../ui.js';
 
 export default async function verified(root, { backend, go, rerender }) {
-  document.title = 'Email verification · Tatshan';
+  document.title = 'Email verification · Tatshan Share';
   root.replaceChildren(h('div', { class: 'center pad' }, spinner()));
 
   const acct = backend.accounts.current();
@@ -16,7 +16,7 @@ export default async function verified(root, { backend, go, rerender }) {
       h('p', { class: 'muted' }, 'If you just verified your email, go back to the device where you signed up. It continues by itself. You can also sign in here with the same email.'),
       h('div', { class: 'row-gap' },
         button('Sign in as a print shop', { kind: 'primary', onClick: () => go('/shop') }),
-        button('Go to Tatshan', { kind: 'ghost', onClick: () => go('/') }))));
+        button('Go to Tatshan Share', { kind: 'ghost', onClick: () => go('/') }))));
     return () => {};
   }
 

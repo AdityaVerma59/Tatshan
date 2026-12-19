@@ -39,7 +39,7 @@ async function openInbox(backend) {
 
 export default async function receive(root, ctx) {
   const { backend } = ctx;
-  document.title = 'Receive files · Tatshan';
+  document.title = 'Receive files · Tatshan Share';
   let cleanup = () => {};
   let dead = false;
 
@@ -71,7 +71,7 @@ export default async function receive(root, ctx) {
       seen.add(t.id); writeSeen(seen); render(); updateTitle();
     };
     const unseenCount = () => list.filter((t) => !seen.has(t.id)).length;
-    const updateTitle = () => { const n = unseenCount(); document.title = `${n ? `(${n}) ` : ''}Receive files · Tatshan`; };
+    const updateTitle = () => { const n = unseenCount(); document.title = `${n ? `(${n}) ` : ''}Receive files · Tatshan Share`; };
     const fileKey = (f) => f.r2Key || f.ref || f.name;
     const loadBlob = async (f) => {
       if (!blobs.has(fileKey(f))) blobs.set(fileKey(f), await backend.fetchFile(f));
@@ -135,7 +135,7 @@ export default async function receive(root, ctx) {
       let sheet;
       const finish = async () => {
         sheet.close();
-        try { await backend.removeTransfer(box.id, t); toast('Saved and deleted from Tatshan'); } catch (e) { console.error(e); toast('Saved. We’ll clear it from Tatshan shortly.'); }
+        try { await backend.removeTransfer(box.id, t); toast('Saved and deleted from Tatshan Share'); } catch (e) { console.error(e); toast('Saved. We’ll clear it from Tatshan Share shortly.'); }
       };
       const mark = (i) => {
         done.add(i); rows[i].classList.add('saved'); rows[i].querySelector('.saved-tick').hidden = false;
@@ -179,7 +179,7 @@ export default async function receive(root, ctx) {
         }
         markSeen(t);
         await backend.removeTransfer(box.id, t);
-        toast('Saved to your device and deleted from Tatshan');
+        toast('Saved to your device and deleted from Tatshan Share');
       } catch (e) {
         console.error(e);
         toast('Download failed. Please try again.', { kind: 'error' });
@@ -218,7 +218,7 @@ export default async function receive(root, ctx) {
             h('button', { class: 'btn primary', disabled: working, onClick: () => download(t) },
               working ? spinner() : icon('download', 18), h('span', {}, working ? 'Downloading…' : `Download${t.files.length > 1 ? ' all' : ''}`)),
             !working && button('Delete', { kind: 'ghost', onClick: () => discard(t) })),
-          h('p', { class: 'hint' }, 'Only download files from people you expect. It’s deleted from Tatshan the moment you do.'));
+          h('p', { class: 'hint' }, 'Only download files from people you expect. It’s deleted from Tatshan Share the moment you do.'));
       }));
     }
     render();

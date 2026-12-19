@@ -15,7 +15,7 @@ const readShop = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'n
 const rememberShop = (box) => { try { localStorage.setItem(KEY, JSON.stringify({ id: box.id, name: box.name })); } catch { /* ignore */ } };
 
 export default async function shop(root, ctx) {
-  document.title = 'Print shop · Tatshan';
+  document.title = 'Print shop · Tatshan Share';
   const { backend } = ctx;
   root.replaceChildren(h('div', { class: 'center pad' }, spinner()));
 
@@ -244,7 +244,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
 
   const updateTitle = () => {
     const n = entries.filter((e) => !e.seen && e.status !== 'error').length;
-    document.title = `${n ? `(${n}) ` : ''}Print shop · Tatshan`;
+    document.title = `${n ? `(${n}) ` : ''}Print shop · Tatshan Share`;
   };
 
   // ---- seen / unseen (shared with the cloud log, so it follows the account to other devices) ----

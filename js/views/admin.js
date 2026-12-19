@@ -68,7 +68,7 @@ const kpi = (label, value, sub) => h('div', { class: 'kpi' }, h('span', { class:
 // ───────────── the page ─────────────
 export default async function admin(root, ctx) {
   const { backend } = ctx;
-  document.title = 'Admin · Tatshan';
+  document.title = 'Admin · Tatshan Share';
   root.replaceChildren(h('div', { class: 'center pad' }, spinner()));
 
   if (backend.mode !== 'firebase') {
@@ -110,7 +110,7 @@ export default async function admin(root, ctx) {
 
   root.replaceChildren(
     h('div', { class: 'shop-head' },
-      h('div', {}, h('p', { class: 'eyebrow' }, 'Admin'), h('h1', { class: 'page-title tight' }, 'Tatshan dashboard'), h('span', { class: 'muted small' }, acct.email)),
+      h('div', {}, h('p', { class: 'eyebrow' }, 'Admin'), h('h1', { class: 'page-title tight' }, 'Tatshan Share dashboard'), h('span', { class: 'muted small' }, acct.email)),
       h('div', { class: 'row-gap' },
         button('Refresh', { ic: 'clock', onClick: () => load() }),
         button('Sign out', { kind: 'ghost', ic: 'logout', onClick: async () => { await backend.accounts.signOut(); location.assign('/'); } }))),

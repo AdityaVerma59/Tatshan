@@ -11,7 +11,7 @@ const MAX_BYTES = SETTINGS.MAX_FILE_MB * 1024 * 1024;
 // Same first step for a person and for a print shop. Both then land on the page below
 // (#/send/CODE): your name, your files, Send. A QR scan or a shared link skips straight to that page.
 export function enterCodeView(root, { go }) {
-  document.title = 'Send files · Tatshan';
+  document.title = 'Send files · Tatshan Share';
   const canScan = 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
 
   const codeInput = h('input', {
@@ -86,7 +86,7 @@ function showSent(card, tid, sentFiles, box, receiverName, backend, go, setUnwat
   const count = sentFiles.length;
   const pigeon = pigeonImg('sent-pigeon');
   const title = h('h2', { class: 'sent-title' }, 'On its way…');
-  const text = h('p', { class: 'muted' }, `Waiting for ${receiverName === 'a Tatshan inbox' ? 'the receiver' : receiverName} to pick up your ${count === 1 ? 'file' : `${count} files`}.`);
+  const text = h('p', { class: 'muted' }, `Waiting for ${receiverName === 'a Tatshan Share inbox' ? 'the receiver' : receiverName} to pick up your ${count === 1 ? 'file' : `${count} files`}.`);
   const note = h('p', { class: 'hint' }, `If it isn't picked up, it disappears on its own after ${SETTINGS.EXPIRY_HOURS} hours.`);
   const again = button('Send more files', { kind: 'secondary', onClick: () => go('/send') });
   const done = h('div', { class: 'sent-actions' });
@@ -111,7 +111,7 @@ function showSent(card, tid, sentFiles, box, receiverName, backend, go, setUnwat
 // person's inbox and for a print shop.
 export async function compose(root, { backend, params, go }) {
   const boxId = normalizeCode(params[0]);
-  document.title = 'Send files · Tatshan';
+  document.title = 'Send files · Tatshan Share';
   root.replaceChildren(h('div', { class: 'center pad' }, spinner()));
 
   let box;
@@ -126,7 +126,7 @@ export async function compose(root, { backend, params, go }) {
     return () => {};
   }
 
-  const receiverName = box.kind === 'shop' ? box.name : 'a Tatshan inbox';
+  const receiverName = box.kind === 'shop' ? box.name : 'a Tatshan Share inbox';
   let files = [];
   let unwatch = null;
   let sending = false;
