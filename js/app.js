@@ -1,6 +1,7 @@
 // Tatshan: tiny hash-router + boot. Everything else lives in js/views/.
 import { isConfigured } from './config.js';
 import { mountTabbar } from './tabbar.js';
+import { initFeedback, feedbackOn, setFeedback } from './feedback.js';
 import { syncClock } from './util.js';
 import { h, button, spinner } from './ui.js';
 import home from './views/home.js';
@@ -140,6 +141,13 @@ async function boot() {
   window.addEventListener('hashchange', route); // an old-style "#/..." typed or clicked in the address bar
   document.addEventListener('click', interceptLinks);
   mountTabbar(go);
+  initFeedback();
+  const fb = document.getElementById('fb-toggle');
+  if (fb) {
+    const paint = () => { fb.textContent = `Sounds & vibration: ${feedbackOn() ? 'on' : 'off'}`; fb.setAttribute('aria-pressed', String(feedbackOn())); };
+    fb.addEventListener('click', () => { setFeedback(!feedbackOn()); paint(); });
+    paint();
+  }
   route();
 
   try {
