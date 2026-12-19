@@ -1,5 +1,6 @@
 // Tatshan: tiny hash-router + boot. Everything else lives in js/views/.
 import { isConfigured } from './config.js';
+import { mountTabbar } from './tabbar.js';
 import { syncClock } from './util.js';
 import { h, button, spinner } from './ui.js';
 import home from './views/home.js';
@@ -98,6 +99,7 @@ async function route() {
   document.body.dataset.view = view;
   // Private inboxes (/ABC234, /send/ABC234), the admin page and the verify landing page stay out of search results.
   setMeta(hit[1] === compose ? 'enterCodeView' : view, ['compose', 'admin', 'verified'].includes(view));
+  window.dispatchEvent(new Event('tatshan:route'));
   root.classList.remove('view-in');
   void root.offsetWidth; // restart the fade-in
   root.classList.add('view-in');
@@ -137,6 +139,7 @@ async function boot() {
   window.addEventListener('popstate', route);
   window.addEventListener('hashchange', route); // an old-style "#/..." typed or clicked in the address bar
   document.addEventListener('click', interceptLinks);
+  mountTabbar(go);
   route();
 
   try {

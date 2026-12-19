@@ -47,6 +47,7 @@ const ICONS = {
   alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
   chevron: 'M6 9l6 6 6-6',
+  home: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6',
   link: 'M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5',
   share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13',
 };
@@ -119,3 +120,41 @@ export function button(label, { kind = 'secondary', ic, onClick, type = 'button'
 }
 
 export function spinner() { return h('span', { class: 'spinner', role: 'status', 'aria-label': 'Loading' }); }
+
+// Circular progress: the arc eases toward the real value, so even quick or chunky updates glide instead of
+// jumping. While nothing has been reported yet it spins ("waiting"); at 100% it turns green until finished.
+export function progressRing() {
+  const R = 54; const C = 2 * Math.PI * R;
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const arc = mk('circle', { class: 'ring-arc', cx: 66, cy: 66, r: R, 'stroke-dasharray': C, 'stroke-dashoffset': C });
+  const svg = mk('svg', { viewBox: '0 0 132 132', 'aria-hidden': 'true' });
+  svg.append(mk('circle', { class: 'ring-track', cx: 66, cy: 66, r: R }), arc);
+  const num = h('span', {}, '0');
+  const el = h('div', { class: 'ring wait', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, svg, h('div', { class: 'ring-pct' }, h('span', {}, num, h('small', {}, '%'))));
+  let target = 0; let shown = 0; let raf = 0; let last = 0;
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function draw() {
+    arc.setAttribute('stroke-dashoffset', String(C * (1 - Math.max(shown, 0.02 * !target))));
+    const v = Math.round(shown * 100);
+    num.textContent = String(v);
+    el.setAttribute('aria-valuenow', String(v));
+  }
+  function frame(t) {
+    const dt = Math.min(64, t - (last || t)); last = t;
+    shown += (target - shown) * (1 - Math.exp(-dt / 220));
+    if (Math.abs(target - shown) < 0.002) shown = target;
+    draw();
+    raf = shown === target ? 0 : requestAnimationFrame(frame);
+    if (!raf) last = 0;
+  }
+  return {
+    el,
+    set(p) {
+      target = Math.max(target, Math.min(1, p));
+      if (target > 0) el.classList.remove('wait');
+      el.classList.toggle('done', target >= 1);
+      if (calm) { shown = target; draw(); } else if (!raf) raf = requestAnimationFrame(frame);
+    },
+  };
+}
