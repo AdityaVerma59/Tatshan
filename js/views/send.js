@@ -1,4 +1,4 @@
-import { h, icon, button, pigeonImg, openSheet, toast, spinner } from '../ui.js';
+import { progressRing, h, icon, button, pigeonImg, openSheet, toast, spinner } from '../ui.js';
 import { openPreview } from '../print.js';
 import { authPanel } from '../auth-ui.js';
 import { SETTINGS } from '../config.js';
@@ -48,7 +48,7 @@ export function enterCodeView(root, { go }) {
   return () => {};
 }
 
-function scanner(onCode) {
+export function scanner(onCode) {
   const video = h('video', { class: 'scan-video', playsinline: true, muted: true, autoplay: true });
   const msg = h('p', { class: 'hint center' }, 'Point your camera at the QR code.');
   let stream; let alive = true;
@@ -227,19 +227,22 @@ export async function compose(root, { backend, params, go }) {
     sending = true;
     try { localStorage.setItem('tatshan.name', name); } catch { /* ignore */ }
     const release = await keepAwake(); // phones pause uploads when the screen locks
-    const bar = h('div', { class: 'bar-fill' });
-    const pct = h('span', {}, '0%');
+    const ring = progressRing();
+    const phase = h('p', { class: 'muted progress-phase' }, 'Getting ready…');
     card.replaceChildren(
       h('div', { class: 'progress-block' },
+        ring.el,
         h('p', { class: 'progress-title' }, 'Sending…'),
-        h('div', { class: 'bar' }, bar),
-        h('p', { class: 'muted' }, pct, ` · ${files.length} file${files.length > 1 ? 's' : ''}`)));
+        phase));
     ensureVisible(card);
     try {
       const sentFiles = files.slice();
       const tid = await backend.send({
         boxId, boxKind: box.kind, senderName: name, files,
-        onProgress: (p) => { const v = Math.round(p * 100); bar.style.width = `${v}%`; pct.textContent = `${v}%`; },
+        onProgress: (p) => {
+          ring.set(p);
+          phase.textContent = p >= 1 ? 'Finishing up…' : `Uploading ${files.length} file${files.length > 1 ? 's' : ''}…`;
+        },
       });
       showSent(card, tid, sentFiles, box, receiverName, backend, go, (u) => { unwatch = u; });
       ensureVisible(card);
