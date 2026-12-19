@@ -1,3 +1,4 @@
+import { feedback } from '../feedback.js';
 import { h, icon, button, pigeonImg, svgFromString, toast, spinner, openSheet } from '../ui.js';
 import { qrSvg } from '../qr.js';
 import { linkActions } from '../share.js';
@@ -231,6 +232,7 @@ export default async function receive(root, ctx) {
       if (fresh.length) {
         toast(`${fresh[0].senderName} sent ${fresh[0].files.length === 1 ? 'a file' : `${fresh[0].files.length} files`}`);
         setFolded(true);
+        feedback('received');
         // Let the QR card finish folding, then bring the newest file into view (only if it isn't already).
         setTimeout(() => ensureVisible(incoming.querySelector(`[data-id="${fresh[0].id}"]`) || incomingTitle), 420);
       } else if (!l.length && fold.classList.contains('folded')) {

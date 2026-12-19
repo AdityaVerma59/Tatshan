@@ -1,3 +1,4 @@
+import { feedback } from '../feedback.js';
 import { progressRing, h, icon, button, pigeonImg, openSheet, toast, spinner } from '../ui.js';
 import { openPreview } from '../print.js';
 import { authPanel } from '../auth-ui.js';
@@ -244,6 +245,7 @@ export async function compose(root, { backend, params, go }) {
           phase.textContent = p >= 1 ? 'Finishing up…' : `Uploading ${files.length} file${files.length > 1 ? 's' : ''}…`;
         },
       });
+      feedback('success');
       showSent(card, tid, sentFiles, box, receiverName, backend, go, (u) => { unwatch = u; });
       ensureVisible(card);
     } catch (e) {
@@ -251,6 +253,7 @@ export async function compose(root, { backend, params, go }) {
       sending = false; showForm();
       error.textContent = "Couldn't send. Check your connection and try again.";
       ensureVisible(error);
+      feedback('error');
     } finally { release(); }
   }
 

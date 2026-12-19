@@ -1,3 +1,4 @@
+import { feedback } from '../feedback.js';
 import { h, icon, button, pigeonImg, svgFromString, openSheet, toast, spinner, logo } from '../ui.js';
 import { qrSvg } from '../qr.js';
 import { history } from '../store.js';
@@ -319,6 +320,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     countEl.textContent = list.length ? `· ${list.length}` : '';
     first = false;
     updateTitle();
+    if (arrived) feedback('received');
     if (arrived) setTimeout(() => ensureVisible(arrived), 560); // a new file never lands out of sight
   }
   const reload = async () => { if (!dead) renderList(await history.all()); };
