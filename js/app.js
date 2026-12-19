@@ -28,10 +28,10 @@ const routes = [
 // Per-page title, description, canonical and robots, so each address is understood on its own.
 const SITE = 'https://tatshan.in';
 const META = {
-  home: ['Tatshan · तत्क्षण — Send files instantly with a QR code', 'Tatshan sends files from phone to phone, or to a print shop, in seconds. Scan a QR code or type a 6-character code. No sign-up, no app. Files are deleted once downloaded, or after 6 hours.', '/'],
-  enterCodeView: ['Send files with a code or QR · Tatshan', 'Scan the receiver’s QR code or type their 6-character code, then choose your files and send. No sign-up needed.', '/send'],
-  receive: ['Receive files with a QR code · Tatshan', 'Show your QR code and get files from anyone instantly. Nothing to install, no account. Files are deleted after download.', '/receive'],
-  shop: ['Print shop file collection · Tatshan', 'Put one QR code on your counter and collect customers’ files without WhatsApp. Preview, print or download every file the moment it arrives.', '/shop'],
+  home: ['Tatshan Share · तत्क्षण — Send files instantly with a QR code', 'Tatshan Share sends files from phone to phone, or to a print shop, in seconds. Scan a QR code or type a 6-character code. No sign-up, no app. Files are deleted once downloaded, or after 6 hours.', '/'],
+  enterCodeView: ['Send files with a code or QR · Tatshan Share', 'Scan the receiver’s QR code or type their 6-character code, then choose your files and send. No sign-up needed.', '/send'],
+  receive: ['Receive files with a QR code · Tatshan Share', 'Show your QR code and get files from anyone instantly. Nothing to install, no account. Files are deleted after download.', '/receive'],
+  shop: ['Print shop file collection · Tatshan Share', 'Put one QR code on your counter and collect customers’ files without WhatsApp. Preview, print or download every file the moment it arrives.', '/shop'],
 };
 function setMeta(view, noindex) {
   const [title, desc, path] = META[view] || META.home;
@@ -128,7 +128,7 @@ function explain(e) {
 }
 function fatal(e) {
   root.replaceChildren(h('div', { class: 'card notice' },
-    h('h1', { class: 'page-title small' }, 'Tatshan can’t connect'),
+    h('h1', { class: 'page-title small' }, 'Tatshan Share can’t connect'),
     h('p', { class: 'muted' }, explain(e)),
     h('p', { class: 'hint' }, e && e.message ? `Details: ${e.message}` : ''),
     button('Reload', { kind: 'primary', onClick: () => location.reload() })));
@@ -159,7 +159,7 @@ async function boot() {
     backendFailed(e); // a page that was waiting shows the full error
     if (onHome()) {
       const banner = document.getElementById('demo-banner');
-      if (banner) { banner.textContent = 'Can’t reach Tatshan’s servers right now. Check your connection and reload.'; banner.hidden = false; }
+      if (banner) { banner.textContent = 'Can’t reach Tatshan Share’s servers right now. Check your connection and reload.'; banner.hidden = false; }
     }
     return;
   }

@@ -15,7 +15,7 @@ export async function copyText(text) {
   return ok;
 }
 
-export function linkActions(code, { title = 'Tatshan' } = {}) {
+export function linkActions(code, { title = 'Tatshan Share' } = {}) {
   const url = shareUrl(code);
   const field = h('input', { class: 'input link-field', type: 'text', readonly: '', value: url, 'aria-label': 'Link to send files here' });
   field.addEventListener('focus', () => field.select());
@@ -26,7 +26,7 @@ export function linkActions(code, { title = 'Tatshan' } = {}) {
   } });
   const share = button('Share', { kind: 'secondary', ic: 'share', onClick: async () => {
     try {
-      await navigator.share({ title: `Send files to ${title}`, text: `Send files to ${title} on Tatshan (code ${groupCode(code)})`, url });
+      await navigator.share({ title: `Send files to ${title}`, text: `Send files to ${title} on Tatshan Share (code ${groupCode(code)})`, url });
     } catch (e) { if (!e || e.name !== 'AbortError') toast('Couldn’t open sharing. Use Copy link instead.', { kind: 'error' }); }
   } });
   share.hidden = !navigator.share; // browsers without the Web Share API just get Copy link

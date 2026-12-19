@@ -65,7 +65,7 @@ export function verifyPanel(backend, { email, mailSent = true, onVerified, onCan
     try {
       if (await backend.accounts.checkVerified()) {
         stop();
-        status.replaceChildren(h('span', { class: 'tick' }, icon('check', 18)), h('span', {}, 'Email verified. Taking you to Tatshan…'));
+        status.replaceChildren(h('span', { class: 'tick' }, icon('check', 18)), h('span', {}, 'Email verified. Taking you to Tatshan Share…'));
         resend.hidden = true; other.hidden = true; error.textContent = ''; note.textContent = '';
         setTimeout(() => onVerified && onVerified(backend.accounts.current()), 700);
       }
