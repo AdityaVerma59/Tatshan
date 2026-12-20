@@ -211,7 +211,19 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     h('p', { class: 'empty-title' }, 'No files yet'),
     h('p', { class: 'muted' }, 'Put your QR code at the counter. Files show up here the second a customer sends them.'));
   const countEl = h('span', { class: 'muted' });
-  const clearBtn = button('Clear', { kind: 'ghost', ic: 'trash', onClick: confirmClear });
+  const clearBtn = button('Clear all', { kind: 'ghost', ic: 'trash', onClick: confirmClear });
+  // Select mode: tick any customers' entries, then delete just those.
+  let selecting = false; const picked = new Set();
+  const selectBtn = button('Select', { kind: 'ghost', ic: 'check', onClick: () => setSelecting(!selecting) });
+  const selCount = h('span', { class: 'sel-count' });
+  const selAllBtn = h('button', { class: 'linkish', type: 'button', onClick: () => {
+    const all = entries.filter((e) => e.status !== 'receiving');
+    if (picked.size === all.length) picked.clear(); else all.forEach((e) => picked.add(e.id));
+    refreshSelection();
+  } }, 'Select all');
+  const delSelBtn = button('Delete', { kind: 'danger', ic: 'trash', onClick: () => confirmDelete([...picked]) });
+  const selBar = h('div', { class: 'selbar', hidden: true, role: 'region', 'aria-label': 'Delete selected files' },
+    h('div', { class: 'selbar-in' }, selCount, selAllBtn, h('span', { class: 'grow' }), button('Cancel', { kind: 'ghost', onClick: () => setSelecting(false) }), delSelBtn));
 
   // Shops from before sign-in existed keep working, with a standing reminder to secure them.
   const secure = !signedIn && h('div', { class: 'card secure-banner' },
@@ -239,8 +251,8 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     account,
     h('div', { class: 'section-row' },
       h('h2', { class: 'section-title' }, 'History ', countEl),
-      clearBtn),
-    listEl, empty].filter(Boolean));
+      h('div', { class: 'section-tools' }, selectBtn, clearBtn)),
+    listEl, empty, selBar].filter(Boolean));
 
   const updateTitle = () => {
     const n = entries.filter((e) => !e.seen && e.status !== 'error').length;
@@ -267,9 +279,11 @@ async function dashboard(root, { backend, rerender }, box, acct) {
       state: h('span', { class: 'msg-state' }),
       date: h('span', { class: 'msg-date' }),
       time: h('span', { class: 'msg-clock' }),
+      check: h('span', { class: 'row-check', hidden: true, 'aria-hidden': 'true' }, icon('check', 14)),
       unread: h('span', { class: 'unread-dot', role: 'img', 'aria-label': 'Not seen yet' }),
     };
-    const btn = h('button', { class: 'msg', type: 'button', onClick: () => openActions(row._entry) },
+    const btn = h('button', { class: 'msg', type: 'button', onClick: () => { const e = row._entry; if (selecting) { if (e && e.status !== 'receiving') toggle(e.id); } else openActions(e); } },
+      refs.check,
       refs.unread,
       refs.avatar,
       h('span', { class: 'msg-main' },
@@ -287,7 +301,11 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     row._entry = e;
     const unseen = !e.seen && e.status !== 'receiving';
     row._btn.classList.toggle('unseen', unseen);
-    row._dl.hidden = e.status !== 'ready';
+    row._dl.hidden = e.status !== 'ready' || selecting;
+    r.check.hidden = !selecting;
+    row.classList.toggle('picked', picked.has(e.id));
+    r.check.classList.toggle('on', picked.has(e.id));
+    btn_aria(row, e);
     r.unread.hidden = !unseen;
     r.avatar.textContent = initials(e.senderName);
     r.avatar.style.setProperty('--h', hueFor(e.senderName));
@@ -303,6 +321,22 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     if (e.status === 'error') r.state.append('Couldn’t receive · tap to retry');
     if (e.status === 'remote') r.state.append('Received on another device');
   }
+  function btn_aria(row, e) { row._btn.setAttribute('aria-pressed', selecting ? String(picked.has(e.id)) : 'false'); if (!selecting) row._btn.removeAttribute('aria-pressed'); }
+  function toggle(id) { if (picked.has(id)) picked.delete(id); else picked.add(id); refreshSelection(); }
+  function refreshSelection() {
+    for (const [, el] of rows) if (el._entry) updateRow(el, el._entry);
+    const all = entries.filter((e) => e.status !== 'receiving').length;
+    selCount.textContent = picked.size ? `${picked.size} selected` : 'Tap files to select';
+    selAllBtn.textContent = picked.size && picked.size === all ? 'Clear selection' : 'Select all';
+    delSelBtn.disabled = picked.size === 0;
+  }
+  function setSelecting(on) {
+    selecting = on; picked.clear();
+    selBar.hidden = !on;
+    selectBtn.replaceChildren(icon(on ? 'x' : 'check', 16), on ? 'Done' : 'Select');
+    document.body.classList.toggle('selecting', on);
+    refreshSelection();
+  }
   function renderList(list) {
     entries = list;
     const ids = new Set(list.map((e) => e.id));
@@ -317,6 +351,10 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     });
     empty.hidden = list.length > 0;
     clearBtn.hidden = list.length === 0;
+    selectBtn.hidden = list.length === 0;
+    for (const id of [...picked]) if (!ids.has(id)) picked.delete(id);
+    if (selecting) refreshSelection();
+    if (selecting && list.length === 0) setSelecting(false);
     countEl.textContent = list.length ? `· ${list.length}` : '';
     first = false;
     updateTitle();
@@ -356,8 +394,10 @@ async function dashboard(root, { backend, rerender }, box, acct) {
             h('button', { class: 'btn secondary slim', type: 'button', onClick: () => { sheet.close(); openPreview(e, i, { print: true }); } }, icon('eye', 16), h('span', {}, 'Preview')),
             h('button', { class: 'btn primary slim', type: 'button', onClick: () => { sheet.close(); printFile(f).catch(failPrint); } }, icon('print', 16), h('span', {}, 'Print')),
             h('button', { class: 'btn secondary slim', type: 'button', onClick: () => downloadFiles([f]) }, icon('download', 16), h('span', {}, 'Download')))))),
+        h('div', { class: 'dl-row' },
+          total > 1 ? button(`Download all ${total}`, { kind: 'secondary', ic: 'download', cls: 'grow', onClick: () => downloadFiles(e.files) }) : h('span', { class: 'grow muted' }, 'Done with this one?'),
+          h('button', { class: 'icon-btn danger-icon', type: 'button', title: 'Delete these files', 'aria-label': 'Delete these files', onClick: () => { sheet.close(); confirmDelete([e.id]); } }, icon('trash', 20))),
         total > 1 && h('div', { class: 'action-pair all' },
-          button(`Download all ${total}`, { kind: 'secondary', ic: 'download', onClick: () => downloadFiles(e.files) }),
           button(`Preview all ${total}`, { kind: 'secondary', ic: 'eye', onClick: () => { sheet.close(); openPreview(e, 0, { print: true }); } }),
           button(`Print all ${total}`, { kind: 'primary', ic: 'print', onClick: () => { sheet.close(); printEntry(e, (i, n, f) => toast(`Printing ${i + 1} of ${n}: ${f.name}`)).catch(failPrint); } })),
         total > 1 && e.files.some((f) => !canPrintInBrowser(f)) && h('p', { class: 'hint' }, 'Word, Excel and PowerPoint files are saved instead, so you can print them from their own app.')),
@@ -372,6 +412,30 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     }
   }
   const failPrint = (err) => { console.error(err); toast('Couldn’t print that file.', { kind: 'error' }); };
+
+  // Remove only the chosen entries (their files on this device and their line in the shared log).
+  async function deleteEntries(ids) {
+    for (const id of ids) {
+      try { await history.remove(id); } catch (err) { console.error(err); }
+      if (signedIn) backend.history.remove(id).catch(() => {});
+    }
+    picked.clear();
+    await reload();
+    if (selecting) refreshSelection();
+    toast(ids.length === 1 ? 'Deleted.' : `Deleted ${ids.length} entries.`);
+  }
+  function confirmDelete(ids) {
+    if (!ids.length) return;
+    const who = [...new Set(ids.map((id) => (entries.find((e) => e.id === id) || {}).senderName).filter(Boolean))];
+    const sheet = openSheet({
+      title: ids.length === 1 ? 'Delete these files?' : `Delete ${ids.length} entries?`,
+      body: h('div', { class: 'actions-sheet' },
+        h('p', { class: 'muted' }, `${ids.length === 1 ? `Files from ${who[0] || 'this customer'}` : `Files from ${who.slice(0, 3).join(', ')}${who.length > 3 ? ` and ${who.length - 3} more` : ''}`} will be removed from this device. This can’t be undone.`),
+        h('div', { class: 'action-pair' },
+          button('Cancel', { onClick: () => sheet.close() }),
+          button('Delete', { kind: 'danger', ic: 'trash', onClick: async () => { sheet.close(); await deleteEntries(ids); } }))),
+    });
+  }
 
   function confirmClear() {
     const sheet = openSheet({
