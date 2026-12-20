@@ -680,3 +680,8 @@ html { scroll-behavior: smooth; scroll-padding-top: 12px; }
 
 .seo-intro { color: var(--muted); font-size: 15px; margin: 0 0 4px; }
 .seo-intro strong { color: var(--text); }
+
+.legal h2 { font: 400 22px/1.2 var(--serif); margin: 26px 0 8px; }
+.legal p, .legal li { color: var(--muted); font-size: 15px; line-height: 1.6; }
+.legal ul { padding-left: 20px; display: grid; gap: 6px; }
+.legal a, .foot a { color: var(--accent-ink); }
