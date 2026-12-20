@@ -84,7 +84,7 @@ function interceptLinks(e) {
   let url;
   try { url = new URL(href, location.href); } catch { return; }
   if (url.origin !== location.origin) return;
-  if (/^\/(js|css|fonts|assets|sitemap|robots)/.test(url.pathname) || /\.[a-z0-9]{2,5}$/i.test(url.pathname)) return; // real files
+  if (/^\/(js|css|fonts|assets|sitemap|robots|privacy|terms)/.test(url.pathname) || /\.[a-z0-9]{2,5}$/i.test(url.pathname)) return; // real files
   e.preventDefault();
   go(url.hash.startsWith('#/') ? url.hash : url.pathname + url.search);
 }
