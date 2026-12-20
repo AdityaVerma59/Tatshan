@@ -4,6 +4,6 @@
   <url><loc>https://tatshan.in/send</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://tatshan.in/receive</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://tatshan.in/shop</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tatshan.in/privacy</loc><priority>0.3</priority></url>
-  <url><loc>https://tatshan.in/terms</loc><priority>0.3</priority></url>
+  <url><loc>https://tatshan.in/privacy.html</loc><priority>0.3</priority></url>
+  <url><loc>https://tatshan.in/terms.html</loc><priority>0.3</priority></url>
 </urlset>
