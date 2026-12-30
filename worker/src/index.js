@@ -87,6 +87,16 @@ async function getBox(env, token, boxId) {
   };
 }
 
+// Reads boxes/{id}/transfers/{tid} (again with the caller's token). Used to enforce "important" documents.
+async function getTransfer(env, token, boxId, tid) {
+  const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/boxes/${boxId}/transfers/${tid}`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new HttpError(502, `could not check the transfer (${res.status})`);
+  const f = (await res.json()).fields || {};
+  return { important: !!(f.important && f.important.booleanValue), access: f.access && f.access.stringValue };
+}
+
 function r2Url(env, method, key, ttl, signedHeaders) {
   if (!env.R2_ACCOUNT_ID || !env.R2_BUCKET_NAME || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
     throw new HttpError(500, 'R2 is not configured on the Worker');
@@ -133,6 +143,12 @@ async function downloadUrl(request, env) {
     const box = await getBox(env, user.token, k.boxId);
     if (!box || box.ownerUid !== user.uid) throw new HttpError(403, 'not your file');
     requireVerifiedOwner(user, box);
+    if (box.kind === 'shop') {
+      // The sender may have deleted the files, and an "important" document opens only after the sender taps Allow.
+      const t = await getTransfer(env, user.token, k.boxId, k.tid);
+      if (!t) throw new HttpError(410, 'the sender deleted these files');
+      if (t.important && t.access !== 'allowed') throw new HttpError(403, 'the sender has not allowed this document yet');
+    }
   }
   // Expiry is enforced here, not just by the hourly sweep: an object older than the limit is never
   // handed out (and is deleted on the spot), even if the sweep hasn't reached it yet.
