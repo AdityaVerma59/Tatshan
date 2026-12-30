@@ -438,6 +438,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     const f = e.files[i];
     if (!f || f.gone) return;
     const at = Date.now();
+    f.blob = null; f.gone = true; f.downloadedAt = at;
     await patchRec(e, (rec) => {
       rec.files[i] = { ...rec.files[i], blob: null, gone: true, downloadedAt: at };
       if (rec.files.every((x) => x.gone)) rec.status = 'done';
@@ -449,6 +450,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     const f = e.files[i];
     if (!f || f.printedAt) return;
     const at = Date.now();
+    f.printedAt = at;
     await patchRec(e, (rec) => { rec.files[i] = { ...rec.files[i], printedAt: at }; });
     backend.reportFile(box.id, e.id, i, 'printed').catch(() => {});
     await reload();
