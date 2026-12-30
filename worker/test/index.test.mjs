@@ -24,6 +24,13 @@ const TID = 'Tid1234567890abcdef';
 globalThis.fetch = async (url) => {
   const u = String(url);
   if (u.includes('/jwk/')) return new Response(JSON.stringify({ keys: [jwk] }));
+  const tm = /documents\/boxes\/([^/?]+)\/transfers\/([^/?]+)/.exec(u);
+  if (tm) {
+    if (tm[2] === 'GoneTid1234567890ab') return new Response('{}', { status: 404 });
+    if (tm[2] === 'ImpTid12345678901234') return new Response(JSON.stringify({ fields: { important: { booleanValue: true }, access: { stringValue: 'locked' } } }));
+    if (tm[2] === 'OkTid123456789012345') return new Response(JSON.stringify({ fields: { important: { booleanValue: true }, access: { stringValue: 'allowed' } } }));
+    return new Response(JSON.stringify({ fields: {} }));
+  }
   const m = /documents\/boxes\/([^/?]+)/.exec(u);
   if (m) {
     const id = m[1];
@@ -132,4 +139,15 @@ test('print-shop files: the owner needs a verified email (token claim), the uplo
   assert.equal((await call('POST', '/download-url', SENDER, { key: SHOPKEY }, false)).status, 200);
   // and an anonymous customer can still upload into the shop
   assert.equal((await call('POST', '/upload-url', SENDER, { boxId: 'SHOP23', tid: TID, index: 0, size: 10 }, false)).status, 200);
+});
+
+test('important documents: the shop owner is refused until the sender allows; deleted transfers give 410', async () => {
+  const keyFor = (tid) => `SHOP23/${SENDER}/${tid}/0`;
+  const locked = await call('POST', '/download-url', OWNER, { key: keyFor('ImpTid12345678901234') }, true);
+  assert.equal(locked.status, 403);
+  assert.match(locked.body.error, /not allowed/);
+  assert.equal((await call('POST', '/download-url', OWNER, { key: keyFor('OkTid123456789012345') }, true)).status, 200);
+  assert.equal((await call('POST', '/download-url', OWNER, { key: keyFor('GoneTid1234567890ab') }, true)).status, 410);
+  // the sender can still fetch their own upload
+  assert.equal((await call('POST', '/download-url', SENDER, { key: keyFor('ImpTid12345678901234') }, false)).status, 200);
 });
