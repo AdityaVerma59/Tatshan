@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Layout:
 //   boxes/{boxId}                  an inbox ("temp", 6 h) or a print shop ("shop", permanent)
-//   boxes/{boxId}/transfers/{id}   one message: sender name + list of files
+//   boxes/{boxId}/transfers/{id}   one message: sender name + list of files (+ status the shop and sender report back)
 //   boxes/{boxId}/parts/{id}       ~700 KB pieces of the files themselves
 //   users/{uid}                    a signed-in print shop owner's profile + settings
 //   users/{uid}/history/{id}       the shop's history log (metadata only, files stay on the device)
@@ -30,7 +30,7 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['REPLACE-WITH-YOUR-EMAIL@gmail.com'];
+        && request.auth.token.email in ['aadioct30@gmail.com'];
     }
     function boxOwner(boxId) {
       return get(/databases/$(database)/documents/boxes/$(boxId)).data.ownerUid == request.auth.uid;
@@ -66,10 +66,24 @@ service cloud.firestore {
           && request.resource.data.files is list
           && request.resource.data.files.size() > 0 && request.resource.data.files.size() <= 50
           && request.resource.data.createdAt == request.time
-          && request.resource.data.keys().hasOnly(['senderUid', 'senderName', 'files', 'createdAt', 'expireAt']);
+          && request.resource.data.keys().hasOnly(['senderUid', 'senderName', 'files', 'createdAt', 'expireAt', 'important', 'access'])
+          && (!('important' in request.resource.data) || request.resource.data.important is bool)
+          && (!('access' in request.resource.data) || request.resource.data.access == 'locked');
 
         allow delete: if signedIn() && (isAdmin() || boxOwner(boxId) || resource.data.senderUid == request.auth.uid);
-        allow update: if false;
+
+        // Status travels through the transfer record, field by field:
+        //   the shop owner may report pickup / printed / downloaded, and ASK for access to an important document;
+        //   the sender may ALLOW or DENY that request. Nobody else can change anything.
+        allow update: if signedIn() && (
+          (boxOwner(boxId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pickedAt', 'fs', 'access'])
+            && (!('access' in request.resource.data.diff(resource.data).affectedKeys())
+                || (resource.data.get('important', false) == true && request.resource.data.access == 'requested')))
+          || (resource.data.senderUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['access'])
+            && request.resource.data.access in ['allowed', 'denied'])
+        );
       }
 
       // File pieces. Only the owner can read them (one at a time, by exact id), only
