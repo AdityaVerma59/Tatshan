@@ -148,13 +148,13 @@ function showSent(item, tid, sentFiles, box, receiverName, backend, { track, onM
     if (important && st.access === 'requested') {
       ask.hidden = false;
       ask.replaceChildren(
-        h('p', { class: 'perm-text' }, icon('shield', 16), ` ${box.name} wants to open your important document.`),
+        h('p', { class: 'perm-text' }, icon('shield', 16), ` ${box.name} wants to open your private document.`),
         h('div', { class: 'action-pair' },
           button('Deny', { onClick: () => backend.respondAccess(box.id, tid, false).catch(() => toast('Try again.', { kind: 'error' })) }),
           button('Allow', { kind: 'primary', ic: 'check', onClick: () => backend.respondAccess(box.id, tid, true).catch(() => toast('Try again.', { kind: 'error' })) })));
       title.textContent = 'Permission needed'; text.textContent = 'Tap Allow so the shop can print it. Tap Deny to keep it private.';
     } else if (important && st.access === 'denied') { title.textContent = 'Not allowed'; text.textContent = 'You denied access. The shop can’t open it.'; }
-    else if (important && st.access !== 'allowed') { title.textContent = 'Locked'; text.textContent = `Important document: ${box.name} must ask for your OK before opening it.`; }
+    else if (important && st.access !== 'allowed') { title.textContent = 'Locked'; text.textContent = `Private document: ${box.name} must ask for your OK before opening it.`; }
     else if (all) { pigeon.classList.add('fly-away'); finish('Downloaded', 'The shop downloaded everything. Their copy has been deleted.', true); }
     else if (st.pickedAt || anyPrinted) { title.textContent = anyPrinted ? 'Printed' : 'Received'; text.textContent = anyPrinted ? 'The shop printed it. If it’s not downloaded, you can delete it now.' : `${box.name} has your files. They can still be deleted below until downloaded.`; }
     else { title.textContent = 'On its way…'; text.textContent = `Waiting for ${box.name} to pick up your ${count === 1 ? 'file' : `${count} files`}.`; }
@@ -210,7 +210,7 @@ export async function compose(root, { backend, params, go }) {
   const body = h('div', {});
   const impBox = h('input', { type: 'checkbox', id: 'important', onChange: () => { important = impBox.checked; } });
   const impRow = h('label', { class: 'important-row', for: 'important' }, impBox,
-    h('span', {}, h('strong', {}, 'This is an important document'), h('span', { class: 'muted' }, ' The shop can only open it after you tap Allow on your phone.')));
+    h('span', {}, h('strong', {}, 'Private document'), h('span', { class: 'muted' }, ' The shop can open it only after you tap Allow.')));
 
   // Optional sign-in for direct URL senders too
   const authSection = h('div', { class: 'auth-optional' });

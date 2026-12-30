@@ -154,7 +154,7 @@ function printPoster(box) {
       h('li', {}, en('Tap Send. Done!'), hi('Send दबाएँ। बस!'))),
     h('div', { class: 'poster-note' },
       h('p', {}, en('Your files are deleted automatically once downloaded, or after 6 hours.'), hi('आपकी फ़ाइलें डाउनलोड होते ही, या 6 घंटे बाद, अपने-आप हट जाती हैं।')),
-      h('p', {}, en('Tick “important” for private documents: the shop can open them only after you allow it.'), hi('ज़रूरी दस्तावेज़ पर “important” चुनें: दुकानदार आपकी इजाज़त के बाद ही खोल पाएगा।'))));
+      h('p', {}, en('Tick “Private document” for sensitive files: the shop can open them only after you allow it.'), hi('संवेदनशील फ़ाइल पर “Private document” (निजी दस्तावेज़) चुनें: दुकानदार आपकी इजाज़त के बाद ही खोल पाएगा।'))));
   document.body.append(poster);
   document.body.classList.add('printing-poster');
   const done = () => { poster.remove(); document.body.classList.remove('printing-poster'); window.removeEventListener('afterprint', done); };
@@ -330,7 +330,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     if (e.status === 'receiving') r.state.append(spinner(), 'Receiving…');
     if (e.status === 'error') r.state.append('Couldn’t receive · tap to retry');
     if (e.status === 'remote') r.state.append('Received on another device');
-    if (e.status === 'locked') r.state.append(icon('shield', 14), 'Important · needs sender’s OK');
+    if (e.status === 'locked') r.state.append(icon('shield', 14), 'Private · needs sender’s OK');
     if (e.status === 'requested') r.state.append(spinner(), 'Waiting for sender’s OK…');
     if (e.status === 'denied') r.state.append('Sender didn’t allow this');
     if (e.status === 'done') r.state.append(icon('check', 14), 'Downloaded · removed');
@@ -338,7 +338,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     if (e.status === 'withdrawn') r.state.append('Deleted by sender');
     if (e.status === 'ready') {
       const pc = printedCount(e);
-      if (e.important) r.state.append(icon('shield', 14), pc ? 'Important · printed' : 'Important');
+      if (e.important) r.state.append(icon('shield', 14), pc ? 'Private · printed' : 'Private');
       else if (pc) r.state.append(icon('print', 14), 'Printed');
     }
   }
@@ -483,7 +483,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
           await reload(); sheet.close(); toast(`Asked ${who}. The files arrive as soon as they allow it.`);
         } catch (err) { console.error(err); ask.disabled = false; toast('Couldn’t send the request. Try again.', { kind: 'error' }); }
       } });
-      body = [h('p', { class: 'muted' }, `${who} marked this as an important document. It stays private until they allow you to open it.`), files, ask, del];
+      body = [h('p', { class: 'muted' }, `${who} marked this as a private document. It stays private until they allow you to open it.`), files, ask, del];
     } else if (e.status === 'requested') body = [h('p', { class: 'muted' }, `Waiting for ${who} to tap Allow. The files arrive here automatically.`), files, del];
     else if (e.status === 'denied') body = [h('p', { class: 'muted' }, `${who} didn’t allow access to this document.`), files, del];
     else if (e.status === 'done') body = [h('p', { class: 'muted' }, 'Every file here was downloaded once and removed from Tatshan Share.'), files, del];
