@@ -45,7 +45,7 @@ export function openPreview(entry, start = 0, { onOpen, print = false, download 
   const printBtn = print ? tool('Print', 'print', 'primary', async () => {
     const f = files[idx];
     if (f.gone) return;
-    try { const printed = await printFile({ ...f, blob: await blobOf(f) }); if (onDownloaded && !printed) { await onDownloaded(idx); show(); } else if (onPrinted && printed) onPrinted(idx); } catch (e) { console.error(e); toast('Couldn’t print that file.', { kind: 'error' }); }
+    try { const printed = await printFile({ ...f, blob: await blobOf(f) }); if (onDownloaded && !printed) { await onDownloaded(idx); show(); } else if (onPrinted && printed) { await onPrinted(idx); show(); } } catch (e) { console.error(e); toast('Couldn’t print that file.', { kind: 'error' }); }
   }) : null;
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close preview', onClick: close }, icon('x'));
   const tabs = files.length > 1
