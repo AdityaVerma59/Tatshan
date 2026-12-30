@@ -112,7 +112,7 @@ function setup(root, { backend, rerender }) {
       input, error, create,
       h('ul', { class: 'bullets' },
         h('li', {}, 'Every file shows the sender’s name, file name, date and time.'),
-        h('li', {}, 'Files are copied to this device the moment they arrive, then deleted from the cloud.'),
+        h('li', {}, 'Files are copied to this device the moment they arrive and removed after 6 hours. Each file can be downloaded once; print first.'),
         h('li', {}, `The history log stays with your account for ${SETTINGS.HISTORY_KEEP_HOURS} hours. Sign in on any device to see it.`),
         h('li', {}, 'Keep this page open while you work.'))));
   setTimeout(() => input.focus(), 50);
@@ -139,13 +139,22 @@ function qrWrap(code, margin = 2) {
 }
 
 function printPoster(box) {
+  const en = (t) => h('span', { class: 'en' }, t);
+  const hi = (t) => h('span', { class: 'hi', lang: 'hi' }, t);
   const poster = h('div', { id: 'poster' },
-    logo('logo--lg'),
+    h('div', { class: 'poster-top' }, logo('logo--lg'), pigeonImg('poster-pigeon')),
     h('h1', { class: 'poster-name' }, box.name),
-    h('p', { class: 'poster-cta' }, 'Scan to send your files'),
+    h('p', { class: 'poster-cta' }, en('Scan to send your files'), hi('अपनी फ़ाइलें भेजने के लिए स्कैन करें')),
     qrWrap(box.id, 1),
-    h('p', { class: 'poster-code' }, `or open ${location.host} → Send, and enter ${groupCode(box.id)}`),
-    h('p', { class: 'poster-foot' }, 'No WhatsApp. No sign-up. Files are deleted once downloaded.'));
+    h('p', { class: 'poster-code' }, en(`or open ${location.host} → Send, and enter`), h('strong', { class: 'poster-digits' }, groupCode(box.id))),
+    h('p', { class: 'poster-code hi-line' }, hi(`या ${location.host} खोलें → Send, और कोड डालें`)),
+    h('ol', { class: 'poster-steps' },
+      h('li', {}, en('Scan the QR with your phone camera'), hi('फ़ोन के कैमरे से QR स्कैन करें')),
+      h('li', {}, en('Type your name and choose your files'), hi('अपना नाम लिखें और फ़ाइलें चुनें')),
+      h('li', {}, en('Tap Send. Done!'), hi('Send दबाएँ। बस!'))),
+    h('div', { class: 'poster-note' },
+      h('p', {}, en('Your files are deleted automatically once downloaded, or after 6 hours.'), hi('आपकी फ़ाइलें डाउनलोड होते ही, या 6 घंटे बाद, अपने-आप हट जाती हैं।')),
+      h('p', {}, en('Tick “important” for private documents: the shop can open them only after you allow it.'), hi('ज़रूरी दस्तावेज़ पर “important” चुनें: दुकानदार आपकी इजाज़त के बाद ही खोल पाएगा।'))));
   document.body.append(poster);
   document.body.classList.add('printing-poster');
   const done = () => { poster.remove(); document.body.classList.remove('printing-poster'); window.removeEventListener('afterprint', done); };
@@ -195,6 +204,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
   let working = false;
   let dead = false;
   let entries = [];
+  const KEEP_MS = SETTINGS.EXPIRY_HOURS * 3600 * 1000; // customers' files never stay on this device longer than this
 
   const dot = h('span', { class: 'dot' });
   const statusText = h('span', {}, 'Connecting…');
@@ -291,7 +301,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
         h('span', { class: 'msg-line' }, refs.file, refs.more),
         refs.state),
       h('span', { class: 'msg-time' }, refs.date, refs.time));
-    const dl = h('button', { class: 'icon-btn row-dl', type: 'button', title: 'Download', 'aria-label': 'Download files', onClick: () => { const e = row._entry; if (e && e.status === 'ready') { markSeen(e); downloadFiles(e.files); } } }, icon('download', 20));
+    const dl = h('button', { class: 'icon-btn row-dl', type: 'button', title: 'Download', 'aria-label': 'Download files', onClick: () => { const e = row._entry; if (e && e.status === 'ready') { markSeen(e); downloadEntry(e, e.files.map((_, i) => i)); } } }, icon('download', 20));
     const row = h('div', { class: 'row' }, h('div', { class: 'row-inner' }, btn, dl));
     row._refs = refs; row._btn = btn; row._dl = dl;
     return row;
@@ -301,7 +311,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     row._entry = e;
     const unseen = !e.seen && e.status !== 'receiving';
     row._btn.classList.toggle('unseen', unseen);
-    row._dl.hidden = e.status !== 'ready' || selecting;
+    row._dl.hidden = e.status !== 'ready' || selecting || !e.files.some((f) => f.blob);
     r.check.hidden = !selecting;
     row.classList.toggle('picked', picked.has(e.id));
     r.check.classList.toggle('on', picked.has(e.id));
@@ -320,6 +330,17 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     if (e.status === 'receiving') r.state.append(spinner(), 'Receiving…');
     if (e.status === 'error') r.state.append('Couldn’t receive · tap to retry');
     if (e.status === 'remote') r.state.append('Received on another device');
+    if (e.status === 'locked') r.state.append(icon('shield', 14), 'Important · needs sender’s OK');
+    if (e.status === 'requested') r.state.append(spinner(), 'Waiting for sender’s OK…');
+    if (e.status === 'denied') r.state.append('Sender didn’t allow this');
+    if (e.status === 'done') r.state.append(icon('check', 14), 'Downloaded · removed');
+    if (e.status === 'expired') r.state.append('Deleted after 6 hours');
+    if (e.status === 'withdrawn') r.state.append('Deleted by sender');
+    if (e.status === 'ready') {
+      const pc = printedCount(e);
+      if (e.important) r.state.append(icon('shield', 14), pc ? 'Important · printed' : 'Important');
+      else if (pc) r.state.append(icon('print', 14), 'Printed');
+    }
   }
   function btn_aria(row, e) { row._btn.setAttribute('aria-pressed', selecting ? String(picked.has(e.id)) : 'false'); if (!selecting) row._btn.removeAttribute('aria-pressed'); }
   function toggle(id) { if (picked.has(id)) picked.delete(id); else picked.add(id); refreshSelection(); }
@@ -369,7 +390,9 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     if (e.status === 'receiving') { toast('Still receiving this one…'); return; }
     markSeen(e);
     const total = e.files.length;
+    const left = e.files.filter((f) => !f.gone && f.blob).length;
 
+    if (['locked', 'requested', 'denied', 'done', 'expired', 'withdrawn'].includes(e.status)) { gateSheet(e); return; }
     if (e.status === 'error' || e.status === 'remote') {
       const sheet = openSheet({
         title: e.senderName, subtitle: `${dateStr(e.createdAt)} · ${timeStr(e.createdAt)}`,
@@ -389,27 +412,84 @@ async function dashboard(root, { backend, rerender }, box, acct) {
       body: h('div', { class: 'actions-sheet' },
         h('ul', { class: 'file-list file-actions' }, e.files.map((f, i) => h('li', { class: 'file-item file-row' },
           h('span', { class: 'chip' }, extLabel(f.name)),
-          h('span', { class: 'file-name' }, f.name, h('span', { class: 'muted file-size' }, fmtSize(f.size))),
-          h('div', { class: 'file-btns' },
-            h('button', { class: 'btn secondary slim', type: 'button', onClick: () => { sheet.close(); openPreview(e, i, { print: true }); } }, icon('eye', 16), h('span', {}, 'Preview')),
-            h('button', { class: 'btn primary slim', type: 'button', onClick: () => { sheet.close(); printFile(f).catch(failPrint); } }, icon('print', 16), h('span', {}, 'Print')),
-            h('button', { class: 'btn secondary slim', type: 'button', onClick: () => downloadFiles([f]) }, icon('download', 16), h('span', {}, 'Download')))))),
+          h('span', { class: 'file-name' }, f.name, h('span', { class: 'muted file-size' }, fmtSize(f.size)),
+            f.printedAt && h('span', { class: 'tag ok' }, 'Printed'),
+            f.gone && h('span', { class: 'tag' }, 'Downloaded · removed')),
+          f.gone || !f.blob
+            ? h('p', { class: 'hint tight' }, 'Downloaded once and deleted from Tatshan Share.')
+            : h('div', { class: 'file-btns' },
+              h('button', { class: 'btn secondary slim', type: 'button', onClick: () => { sheet.close(); previewOf(e, i); } }, icon('eye', 16), h('span', {}, 'Preview')),
+              h('button', { class: 'btn primary slim', type: 'button', onClick: () => { sheet.close(); printTracked(e, i).catch(failPrint); } }, icon('print', 16), h('span', {}, 'Print')),
+              h('button', { class: 'btn secondary slim', type: 'button', onClick: () => { sheet.close(); downloadEntry(e, [i]); } }, icon('download', 16), h('span', {}, 'Download')))))),
         h('div', { class: 'dl-row' },
-          total > 1 ? button(`Download all ${total}`, { kind: 'secondary', ic: 'download', cls: 'grow', onClick: () => downloadFiles(e.files) }) : h('span', { class: 'grow muted' }, 'Done with this one?'),
+          left > 1 ? button(`Download all ${left}`, { kind: 'secondary', ic: 'download', cls: 'grow', onClick: () => { sheet.close(); downloadEntry(e, e.files.map((_, i) => i)); } }) : h('span', { class: 'grow muted' }, 'Done with this one?'),
           h('button', { class: 'icon-btn danger-icon', type: 'button', title: 'Delete these files', 'aria-label': 'Delete these files', onClick: () => { sheet.close(); confirmDelete([e.id]); } }, icon('trash', 20))),
-        total > 1 && h('div', { class: 'action-pair all' },
-          button(`Preview all ${total}`, { kind: 'secondary', ic: 'eye', onClick: () => { sheet.close(); openPreview(e, 0, { print: true }); } }),
-          button(`Print all ${total}`, { kind: 'primary', ic: 'print', onClick: () => { sheet.close(); printEntry(e, (i, n, f) => toast(`Printing ${i + 1} of ${n}: ${f.name}`)).catch(failPrint); } })),
+        left > 1 && h('div', { class: 'action-pair all' },
+          button(`Preview all ${left}`, { kind: 'secondary', ic: 'eye', onClick: () => { sheet.close(); previewOf(e, e.files.findIndex((f) => f.blob)); } }),
+          button(`Print all ${left}`, { kind: 'primary', ic: 'print', onClick: async () => { sheet.close(); try { for (let i = 0; i < e.files.length; i++) { if (!e.files[i].blob) continue; toast(`Printing ${i + 1} of ${total}: ${e.files[i].name}`); await printTracked(e, i); } } catch (err) { failPrint(err); } } })),
+        h('p', { class: 'hint' }, 'Print first: a file can be downloaded only once, then its copy is deleted. Everything is deleted 6 hours after it was sent.'),
         total > 1 && e.files.some((f) => !canPrintInBrowser(f)) && h('p', { class: 'hint' }, 'Word, Excel and PowerPoint files are saved instead, so you can print them from their own app.')),
     });
   }
-  // Save straight to the device (no preview needed). One file at a time with a short gap, which browsers
-  // accept as separate downloads; on iPhone the share sheet takes over (see saveBlob).
-  async function downloadFiles(list) {
-    for (let i = 0; i < list.length; i++) {
-      try { saveBlob(list[i].blob, list[i].name); } catch (err) { console.error(err); toast('Couldn’t download that file.', { kind: 'error' }); }
-      if (i < list.length - 1) await sleep(500);
+  const printedCount = (e) => e.files.filter((f) => f.printedAt).length;
+  async function patchRec(e, fn) { const rec = await history.get(e.id); if (rec) { fn(rec); await history.put(rec); } }
+  // A file can be downloaded ONCE. It is saved to the device, then the copy held here is deleted and the sender is told.
+  async function afterDownload(e, i) {
+    const f = e.files[i];
+    if (!f || f.gone) return;
+    const at = Date.now();
+    await patchRec(e, (rec) => {
+      rec.files[i] = { ...rec.files[i], blob: null, gone: true, downloadedAt: at };
+      if (rec.files.every((x) => x.gone)) rec.status = 'done';
+    });
+    backend.reportFile(box.id, e.id, i, 'downloaded').catch(() => {});
+    await reload();
+  }
+  async function afterPrint(e, i) {
+    const f = e.files[i];
+    if (!f || f.printedAt) return;
+    const at = Date.now();
+    await patchRec(e, (rec) => { rec.files[i] = { ...rec.files[i], printedAt: at }; });
+    backend.reportFile(box.id, e.id, i, 'printed').catch(() => {});
+    await reload();
+  }
+  async function downloadEntry(e, indexes) {
+    for (let k = 0; k < indexes.length; k++) {
+      const i = indexes[k]; const f = e.files[i];
+      if (!f || f.gone || !f.blob) continue;
+      try { saveBlob(f.blob, f.name); await afterDownload(e, i); } catch (err) { console.error(err); toast('Couldn’t download that file.', { kind: 'error' }); }
+      if (k < indexes.length - 1) await sleep(500);
     }
+  }
+  async function printTracked(e, i) {
+    const f = e.files[i];
+    if (!f || f.gone || !f.blob) return;
+    const printed = await printFile(f);
+    if (printed) await afterPrint(e, i); else await afterDownload(e, i); // types a browser can't print are saved instead
+  }
+  const previewOf = (e, i) => openPreview(e, i, { print: true, onPrinted: (k) => afterPrint(e, k), onDownloaded: (k) => afterDownload(e, k) });
+  // Entries with nothing to open: important documents waiting for the sender's OK, and finished ones.
+  function gateSheet(e) {
+    const who = e.senderName;
+    const files = h('ul', { class: 'file-list' }, e.files.map((f) => h('li', { class: 'file-item' }, h('span', { class: 'chip' }, extLabel(f.name)), h('span', { class: 'file-name' }, f.name), h('span', { class: 'muted nowrap' }, fmtSize(f.size)))));
+    const del = button('Delete this entry', { kind: 'ghost', ic: 'trash', onClick: () => { sheet.close(); confirmDelete([e.id]); } });
+    let body;
+    if (e.status === 'locked') {
+      const ask = button(`Ask ${who} for permission`, { kind: 'primary', ic: 'shield', cls: 'block', onClick: async () => {
+        ask.disabled = true;
+        try {
+          await backend.requestAccess(box.id, e.id);
+          await patchRec(e, (rec) => { rec.status = 'requested'; });
+          await reload(); sheet.close(); toast(`Asked ${who}. The files arrive as soon as they allow it.`);
+        } catch (err) { console.error(err); ask.disabled = false; toast('Couldn’t send the request. Try again.', { kind: 'error' }); }
+      } });
+      body = [h('p', { class: 'muted' }, `${who} marked this as an important document. It stays private until they allow you to open it.`), files, ask, del];
+    } else if (e.status === 'requested') body = [h('p', { class: 'muted' }, `Waiting for ${who} to tap Allow. The files arrive here automatically.`), files, del];
+    else if (e.status === 'denied') body = [h('p', { class: 'muted' }, `${who} didn’t allow access to this document.`), files, del];
+    else if (e.status === 'done') body = [h('p', { class: 'muted' }, 'Every file here was downloaded once and removed from Tatshan Share.'), files, del];
+    else if (e.status === 'withdrawn') body = [h('p', { class: 'muted' }, `${who} deleted these files, so they were removed from this device.`), files, del];
+    else body = [h('p', { class: 'muted' }, 'These files were deleted automatically 6 hours after they were sent.'), files, del];
+    const sheet = openSheet({ title: who, subtitle: `${dateStr(e.createdAt)} · ${timeStr(e.createdAt)}`, body: h('div', { class: 'actions-sheet' }, body) });
   }
   const failPrint = (err) => { console.error(err); toast('Couldn’t print that file.', { kind: 'error' }); };
 
@@ -418,6 +498,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     for (const id of ids) {
       try { await history.remove(id); } catch (err) { console.error(err); }
       if (signedIn) backend.history.remove(id).catch(() => {});
+      backend.removeTransfer(box.id, { id, files: [] }).catch(() => {});
     }
     picked.clear();
     await reload();
@@ -446,6 +527,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
           button('Cancel', { onClick: () => sheet.close() }),
           button('Clear all', { kind: 'danger', ic: 'trash', onClick: async () => {
             sheet.close();
+            for (const e of entries) backend.removeTransfer(box.id, { id: e.id, files: [] }).catch(() => {});
             await history.clear();
             if (signedIn) backend.history.clear().catch(() => {});
             await reload();
@@ -455,11 +537,12 @@ async function dashboard(root, { backend, rerender }, box, acct) {
 
   // ---- pulling files in, then wiping them from the cloud ----
   async function receiveOne(t, attempt = 0) {
-    const meta = { id: t.id, senderName: t.senderName, createdAt: t.createdAt };
+    const meta = { id: t.id, senderName: t.senderName, createdAt: t.createdAt, tracked: true, important: !!t.important };
     const light = t.files.map((f) => ({ name: f.name, size: f.size, type: f.type }));
     try {
       const existing = await history.get(t.id);
-      if (existing && existing.status === 'ready') { await backend.removeTransfer(box.id, t).catch(() => {}); return; }
+      if (existing && ['ready', 'done', 'expired', 'withdrawn'].includes(existing.status)) return;
+      if (t.createdAt + KEEP_MS <= Date.now()) return;
       await history.put({ ...meta, status: 'receiving', seen: false, files: light });
       await reload();
       const files = [];
@@ -467,7 +550,7 @@ async function dashboard(root, { backend, rerender }, box, acct) {
       await history.put({ ...meta, status: 'ready', seen: false, files });
       await reload();
       if (signedIn) backend.history.put({ ...meta, files: light, seen: false }).catch(() => {}); // log to the account
-      await backend.removeTransfer(box.id, t); // only after it is safely stored on this device
+      await backend.releaseFiles(box.id, t); // cloud copy deleted; the doc stays as a status ticket for the sender
       remote.delete(t.id);
     } catch (e) {
       console.error(e);
@@ -506,12 +589,35 @@ async function dashboard(root, { backend, rerender }, box, acct) {
     } catch (e) { console.warn('Account log unavailable', e); }
   }
 
-  const unwatch = backend.watchTransfers(box.id, (list) => {
+  async function setGate(t, status) {
+    const ex = await history.get(t.id);
+    if (ex && ex.status === status) return;
+    if (ex && !['locked', 'requested', 'denied'].includes(ex.status)) return;
+    const light = t.files.map((f) => ({ name: f.name, size: f.size, type: f.type }));
+    await history.put({ id: t.id, senderName: t.senderName, createdAt: t.createdAt, tracked: true, important: true, status, seen: ex ? ex.seen : false, files: light });
+    await reload();
+  }
+  async function withdraw(live) {
+    for (const e of await history.all()) {
+      if (!e.tracked || live.has(e.id) || ['done', 'expired', 'withdrawn', 'error', 'receiving'].includes(e.status)) continue;
+      await history.put({ ...e, status: 'withdrawn', files: e.files.map((f) => ({ ...f, blob: null, gone: true })) });
+    }
+    await reload();
+  }
+  const unwatch = backend.watchTransfers(box.id, (list, meta = {}) => {
     setStatus(navigator.onLine ? 'live' : 'offline');
     for (const t of list) {
       remote.set(t.id, t);
+      if (t.pickedAt) continue; // already collected (here or on another device)
+      if (t.important && t.access !== 'allowed') {
+        seenIds.add(t.id);
+        setGate(t, t.access === 'requested' ? 'requested' : t.access === 'denied' ? 'denied' : 'locked').catch(console.error);
+        continue;
+      }
+      if (t.important && t.access === 'allowed') seenIds.delete(t.id);
       if (!seenIds.has(t.id)) { seenIds.add(t.id); queue.push(t); }
     }
+    if (!meta.fromCache) withdraw(new Set(list.map((t) => t.id))).catch(console.error);
     pump();
   }, () => setStatus('offline'));
 
@@ -522,13 +628,18 @@ async function dashboard(root, { backend, rerender }, box, acct) {
 
   const purge = async () => {
     const keep = SETTINGS.HISTORY_KEEP_HOURS * 3600 * 1000;
+    for (const e of await history.all()) {
+      if (['ready', 'locked', 'requested', 'denied', 'error'].includes(e.status) && e.createdAt + KEEP_MS <= Date.now()) {
+        await history.put({ ...e, status: 'expired', files: e.files.map((f) => ({ ...f, blob: null, gone: true })) });
+      }
+    }
     await history.purgeOlderThan(keep);
     if (signedIn) backend.history.purgeOlderThan(keep).catch(() => {});
     await reload();
   };
   await syncWithAccount();
   await purge();
-  const purgeTimer = setInterval(purge, 10 * 60 * 1000);
+  const purgeTimer = setInterval(purge, 60 * 1000);
 
   return () => {
     dead = true;

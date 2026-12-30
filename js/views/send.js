@@ -82,28 +82,87 @@ export function scanner(onCode) {
   })();
 }
 
-function showSent(card, tid, sentFiles, box, receiverName, backend, go, setUnwatch) {
+function showSent(item, tid, sentFiles, box, receiverName, backend, { track, onMore, important }) {
   const count = sentFiles.length;
+  const who = receiverName === 'a Tatshan Share inbox' ? 'the receiver' : receiverName;
   const pigeon = pigeonImg('sent-pigeon');
   const title = h('h2', { class: 'sent-title' }, 'On its way…');
-  const text = h('p', { class: 'muted' }, `Waiting for ${receiverName === 'a Tatshan Share inbox' ? 'the receiver' : receiverName} to pick up your ${count === 1 ? 'file' : `${count} files`}.`);
-  const note = h('p', { class: 'hint' }, `If it isn't picked up, it disappears on its own after ${SETTINGS.EXPIRY_HOURS} hours.`);
-  const again = button('Send more files', { kind: 'secondary', onClick: () => go('/send') });
-  const done = h('div', { class: 'sent-actions' });
-  const look = button(count === 1 ? 'Preview what I sent' : `Preview what I sent (${count})`, { kind: 'ghost', ic: 'eye',
+  const text = h('p', { class: 'muted' }, `Waiting for ${who} to pick up your ${count === 1 ? 'file' : `${count} files`}.`);
+  const note = h('p', { class: 'hint sent-note' }, `If it isn't picked up, it disappears on its own after ${SETTINGS.EXPIRY_HOURS} hours.`);
+  const chips = h('ul', { class: 'sent-files', hidden: true });
+  const ask = h('div', { class: 'perm-ask', hidden: true });
+  const again = button('Send more files', { kind: 'secondary', cls: 'again', onClick: () => { item.classList.add('compact'); onMore(); } });
+  const done = h('div', { class: 'sent-actions' }, again);
+  const look = button(count === 1 ? 'Preview what I sent' : `Preview what I sent (${count})`, { kind: 'ghost', ic: 'eye', cls: 'look',
     onClick: () => openPreview({ files: sentFiles.map((f) => ({ name: f.name, size: f.size, type: f.type, blob: f })) }) });
-  card.replaceChildren(h('div', { class: 'sent center' }, pigeon, title, text, note, h('div', { class: 'row-gap center' }, look), done));
+  const del = button('Delete from shop', { kind: 'danger', ic: 'trash', cls: 'del', onClick: () => {
+    const sheet = openSheet({ title: 'Delete from the shop?', body: h('div', { class: 'actions-sheet' },
+      h('p', { class: 'muted' }, 'This removes everything you sent in this batch from the shop and from Tatshan Share, so they can no longer open it. You can’t undo this.'),
+      h('div', { class: 'action-pair' }, button('Keep', { onClick: () => sheet.close() }),
+        button('Delete', { kind: 'danger', ic: 'trash', onClick: async () => {
+          sheet.close();
+          try { await backend.senderDelete(box.id, tid, sentFiles); toast('Deleted from the shop.'); } catch (e) { console.error(e); toast('Couldn’t delete. Try again.', { kind: 'error' }); }
+        } }))) });
+  } });
+  del.hidden = true;
+  item.replaceChildren(h('div', { class: 'sent center' }, pigeon, title, text, chips, ask, note, h('div', { class: 'row-gap center' }, look), del, done));
 
-  const unwatch = backend.watchDelivery(box.id, tid, () => {
-    pigeon.classList.add('fly-away');
-    title.textContent = 'Delivered';
-    title.prepend(h('span', { class: 'tick' }, icon('check', 20)));
-    text.textContent = "They have it now, and it's already deleted from Tatshan.";
-    note.remove();
-    done.append(again);
-    toast('Delivered');
-  });
-  setUnwatch(unwatch);
+  const finish = (heading, msg, ok) => {
+    title.replaceChildren(...(ok ? [h('span', { class: 'tick' }, icon('check', 20))] : []), heading);
+    text.textContent = msg; note.hidden = true;
+  };
+  if (box.kind !== 'shop') {
+    // A person's inbox: delivered means picked up and already deleted.
+    track(backend.watchDelivery(box.id, tid, () => {
+      pigeon.classList.add('fly-away');
+      finish('Delivered', "They have it now, and it's already deleted from Tatshan.", true);
+      toast('Delivered');
+    }));
+    return;
+  }
+  // A print shop: the shop's copy is kept (for printing) until downloaded or 6 hours pass, and you can see what happened to it.
+  let last = null;
+  const render = (st) => {
+    last = st;
+    if (!st || !st.exists) {
+      const expired = st && st.expired;
+      pigeon.classList.add('fly-away'); chips.hidden = true; ask.hidden = true; del.hidden = true;
+      finish(expired ? 'Expired' : 'Deleted', expired ? `This was deleted automatically after ${SETTINGS.EXPIRY_HOURS} hours.` : 'These files are gone from the shop and from Tatshan Share.', false);
+      return;
+    }
+    const fs = st.fs || {};
+    const expiresAt = st.createdAt ? st.createdAt + SETTINGS.EXPIRY_HOURS * 3600 * 1000 : 0;
+    if (expiresAt && expiresAt <= Date.now()) { render({ exists: false, expired: true }); return; }
+    chips.hidden = false;
+    chips.replaceChildren(...sentFiles.map((f, i) => {
+      const r = fs[i] || fs[String(i)] || {};
+      const tags = [];
+      if (r.printedAt) tags.push(h('span', { class: 'tag ok' }, icon('print', 12), 'Printed'));
+      if (r.downloadedAt) tags.push(h('span', { class: 'tag' }, icon('download', 12), 'Downloaded'));
+      if (!r.downloadedAt) tags.push(h('span', { class: 'tag soft' }, 'Not downloaded yet'));
+      return h('li', { class: 'sent-file' }, h('span', { class: 'chip' }, extLabel(f.name)), h('span', { class: 'file-name' }, f.name), h('span', { class: 'tags' }, ...tags));
+    }));
+    const all = sentFiles.every((f, i) => (fs[i] || fs[String(i)] || {}).downloadedAt);
+    const anyPrinted = sentFiles.some((f, i) => (fs[i] || fs[String(i)] || {}).printedAt);
+    ask.hidden = true;
+    if (important && st.access === 'requested') {
+      ask.hidden = false;
+      ask.replaceChildren(
+        h('p', { class: 'perm-text' }, icon('shield', 16), ` ${box.name} wants to open your important document.`),
+        h('div', { class: 'action-pair' },
+          button('Deny', { onClick: () => backend.respondAccess(box.id, tid, false).catch(() => toast('Try again.', { kind: 'error' })) }),
+          button('Allow', { kind: 'primary', ic: 'check', onClick: () => backend.respondAccess(box.id, tid, true).catch(() => toast('Try again.', { kind: 'error' })) })));
+      title.textContent = 'Permission needed'; text.textContent = 'Tap Allow so the shop can print it. Tap Deny to keep it private.';
+    } else if (important && st.access === 'denied') { title.textContent = 'Not allowed'; text.textContent = 'You denied access. The shop can’t open it.'; }
+    else if (important && st.access !== 'allowed') { title.textContent = 'Locked'; text.textContent = `Important document: ${box.name} must ask for your OK before opening it.`; }
+    else if (all) { pigeon.classList.add('fly-away'); finish('Downloaded', 'The shop downloaded everything. Their copy has been deleted.', true); }
+    else if (st.pickedAt || anyPrinted) { title.textContent = anyPrinted ? 'Printed' : 'Received'; text.textContent = anyPrinted ? 'The shop printed it. If it’s not downloaded, you can delete it now.' : `${box.name} has your files. They can still be deleted below until downloaded.`; }
+    else { title.textContent = 'On its way…'; text.textContent = `Waiting for ${box.name} to pick up your ${count === 1 ? 'file' : `${count} files`}.`; }
+    del.hidden = all;
+  };
+  const timer = setInterval(() => { if (last && last.exists) render(last); }, 60000); // notice the 6-hour expiry
+  track(() => clearInterval(timer));
+  track(backend.watchStatus(box.id, tid, render));
 }
 
 // ───────────── step 2: your name, your files, Send (#/send/CODE) ─────────────
@@ -128,7 +187,8 @@ export async function compose(root, { backend, params, go }) {
 
   const receiverName = box.kind === 'shop' ? box.name : 'a Tatshan Share inbox';
   let files = [];
-  let unwatch = null;
+  const unwatchers = [];
+  let important = false;
   let sending = false;
 
   const nameInput = h('input', { class: 'input', id: 'sender-name', type: 'text', maxlength: '40', autocomplete: 'name', placeholder: 'e.g. Aditi Sharma' });
@@ -146,7 +206,11 @@ export async function compose(root, { backend, params, go }) {
     picker);
 
   const card = h('div', { class: 'card stack' });
+  const sentList = h('div', { class: 'sent-list' });
   const body = h('div', {});
+  const impBox = h('input', { type: 'checkbox', id: 'important', onChange: () => { important = impBox.checked; } });
+  const impRow = h('label', { class: 'important-row', for: 'important' }, impBox,
+    h('span', {}, h('strong', {}, 'This is an important document'), h('span', { class: 'muted' }, ' The shop can only open it after you tap Allow on your phone.')));
 
   // Optional sign-in for direct URL senders too
   const authSection = h('div', { class: 'auth-optional' });
@@ -209,15 +273,15 @@ export async function compose(root, { backend, params, go }) {
   nameInput.addEventListener('input', refresh);
 
   function showForm() {
-    sending = false; files = [];
+    sending = false; files = []; important = false; impBox.checked = false;
     card.replaceChildren(...[
       h('label', { class: 'label', for: 'sender-name' }, 'Your name'),
       nameInput,
       h('p', { class: 'hint tight' }, box.kind === 'shop' ? 'The shop sees this next to your files.' : 'The receiver sees this next to your files.'),
-      drop, list, summary, error, sendBtn,
+      drop, list, summary, error, box.kind === 'shop' && impRow, sendBtn,
       box.kind === 'shop' && h('p', { class: 'hint' }, 'Tip: PDFs and images print exactly as you see them. Word and PowerPoint files open in the shop\'s own apps.')
     ].filter(Boolean));
-    body.replaceChildren(card);
+    body.replaceChildren(card, sentList);
     refresh();
   }
 
@@ -239,15 +303,23 @@ export async function compose(root, { backend, params, go }) {
     try {
       const sentFiles = files.slice();
       const tid = await backend.send({
-        boxId, boxKind: box.kind, senderName: name, files,
+        boxId, boxKind: box.kind, senderName: name, files, important: important && box.kind === 'shop',
         onProgress: (p) => {
           ring.set(p);
           phase.textContent = p >= 1 ? 'Finishing up…' : `Uploading ${files.length} file${files.length > 1 ? 's' : ''}…`;
         },
       });
       feedback('success');
-      showSent(card, tid, sentFiles, box, receiverName, backend, go, (u) => { unwatch = u; });
-      ensureVisible(card);
+      const wasImportant = important && box.kind === 'shop';
+      const item = h('div', { class: 'card stack sent-item' });
+      // The finished card becomes the first line of a list under the form, so you can keep sending to the same receiver.
+      sentList.prepend(item);
+      card.replaceChildren(); card.hidden = true;
+      showSent(item, tid, sentFiles, box, receiverName, backend, {
+        track: (u) => unwatchers.push(u), important: wasImportant,
+        onMore: () => { card.hidden = false; showForm(); ensureVisible(card); },
+      });
+      ensureVisible(item);
     } catch (e) {
       console.error(e);
       sending = false; showForm();
@@ -258,5 +330,5 @@ export async function compose(root, { backend, params, go }) {
   }
 
   showForm();
-  return () => { if (unwatch) unwatch(); };
+  return () => { unwatchers.forEach((u) => { try { u(); } catch { /* already gone */ } }); };
 }
