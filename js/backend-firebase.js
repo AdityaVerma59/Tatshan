@@ -73,6 +73,21 @@ export async function createFirebaseBackend() {
     await F.deleteDoc(tDoc(boxId, transfer.id));
   }
 
+  // Shop side, after the files are safely on the shop's device: wipe the cloud copies but KEEP the transfer
+  // record, which now carries the status (picked up / printed / downloaded) the sender can watch.
+  async function releaseFiles(boxId, transfer) {
+    const files = transfer.files || [];
+    const r2Keys = files.map((f) => f.r2Key).filter(Boolean);
+    if (R2 && r2Keys.length) { try { await worker('DELETE', '/file', { keys: r2Keys }); } catch { /* the 15-minute sweep removes leftovers */ } }
+    const ids = partIds(files.filter((f) => !f.r2Key));
+    for (let i = 0; i < ids.length; i += 400) {
+      const batch = F.writeBatch(db);
+      ids.slice(i, i + 400).forEach((id) => batch.delete(partDoc(boxId, id)));
+      await batch.commit();
+    }
+    await F.updateDoc(tDoc(boxId, transfer.id), { pickedAt: F.serverTimestamp() });
+  }
+
   // ───────────── accounts ─────────────
   // `verified` is true for Google accounts (Google already checked the address) and for email accounts
   // once the person has clicked the link in the verification email. Anonymous senders are never "verified".
@@ -253,9 +268,9 @@ export async function createFirebaseBackend() {
           const v = d.data();
           const createdAt = ms(v.createdAt) ?? now();
           if (createdAt < now() - EXPIRY_MS) { removeTransfer(boxId, { id: d.id, files: v.files || [] }).catch(() => {}); return; } // expired: tidy up
-          list.push({ id: d.id, senderName: v.senderName, createdAt, files: v.files || [] });
+          list.push({ id: d.id, senderName: v.senderName, createdAt, files: v.files || [], important: !!v.important, access: v.access || '', pickedAt: ms(v.pickedAt), fs: v.fs || {} });
         });
-        onList(list);
+        onList(list, { fromCache: snap.metadata.fromCache });
       }, (err) => onError && onError(err));
     },
 
@@ -268,7 +283,7 @@ export async function createFirebaseBackend() {
       }, (err) => { if (err.code === 'permission-denied') fire(); });
     },
 
-    async send({ boxId, boxKind = 'temp', senderName, files, onProgress }) {
+    async send({ boxId, boxKind = 'temp', senderName, files, onProgress, important = false }) {
       const tid = F.doc(F.collection(db, 'boxes', boxId, 'transfers')).id;
       const expireAt = F.Timestamp.fromMillis(now() + EXPIRY_MS);
       const total = files.reduce((n, f) => n + f.size, 0) || 1;
@@ -307,6 +322,7 @@ export async function createFirebaseBackend() {
           await F.setDoc(tDoc(boxId, tid), {
             senderUid: uid, senderName, files: meta,
             createdAt: F.serverTimestamp(), expireAt,
+            ...(important && boxKind === 'shop' ? { important: true, access: 'locked' } : {}),
           });
         } catch (e) {
           // Clean up any R2 objects we already uploaded
@@ -407,5 +423,27 @@ export async function createFirebaseBackend() {
 
     // Called once the receiver has the files safely: wipe them from the cloud.
     removeTransfer,
+    releaseFiles,
+
+    // ── shop → sender status, and the sender's say over important documents ──
+    requestAccess: (boxId, tid) => F.updateDoc(tDoc(boxId, tid), { access: 'requested' }),
+    reportFile: (boxId, tid, index, kind) => F.updateDoc(tDoc(boxId, tid), { [`fs.${index}.${kind}At`]: F.serverTimestamp() }),
+    respondAccess: (boxId, tid, allow) => F.updateDoc(tDoc(boxId, tid), { access: allow ? 'allowed' : 'denied' }),
+
+    // Sender: live status of one transfer (also fires with exists:false when it's gone).
+    watchStatus(boxId, tid, onStatus) {
+      return F.onSnapshot(tDoc(boxId, tid), (snap) => {
+        if (!snap.exists()) { onStatus({ exists: false }); return; }
+        const v = snap.data();
+        onStatus({ exists: true, important: !!v.important, access: v.access || '', pickedAt: ms(v.pickedAt), fs: v.fs || {}, createdAt: ms(v.createdAt) });
+      }, (err) => { if (err.code === 'permission-denied') onStatus({ exists: false }); });
+    },
+
+    // Sender: take the files back out. Cloud copies go first, then the record, which tells the shop to drop its copy too.
+    async senderDelete(boxId, tid, files) {
+      const keys = (files || []).map((f) => f.r2Key).filter(Boolean);
+      if (R2 && keys.length) { try { await worker('DELETE', '/file', { keys }); } catch { /* sweep covers it */ } }
+      await F.deleteDoc(tDoc(boxId, tid));
+    },
   };
 }

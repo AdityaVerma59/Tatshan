@@ -24,7 +24,7 @@ export const canPrintInBrowser = (file) => ['pdf', 'image', 'text'].includes(kin
 // `entry.files[i]` may carry a ready `blob`, or a `load()` that fetches one on demand (receiver side,
 // where files are still in the cloud). Every file in the entry can be reached: arrows, keyboard,
 // or the file tabs along the bottom.
-export function openPreview(entry, start = 0, { onOpen, print = false, download = true } = {}) {
+export function openPreview(entry, start = 0, { onOpen, print = false, download = true, onPrinted, onDownloaded } = {}) {
   let idx = start;
   let url = null;
   let ticket = 0;
@@ -39,11 +39,13 @@ export function openPreview(entry, start = 0, { onOpen, print = false, download 
   const tool = (label, ic, cls, fn) => h('button', { class: `btn slim pv-tool ${cls}`, type: 'button', 'aria-label': label, title: label, onClick: fn }, icon(ic, 17), h('span', { class: 'pv-tool-text' }, label));
   const downloadBtn = download ? tool('Download', 'download', 'secondary', async () => {
     const f = files[idx];
-    try { saveBlob(await blobOf(f), f.name); } catch (e) { console.error(e); toast('Couldn’t download that file.', { kind: 'error' }); }
+    if (f.gone) return;
+    try { saveBlob(await blobOf(f), f.name); if (onDownloaded) await onDownloaded(idx); show(); } catch (e) { console.error(e); toast('Couldn’t download that file.', { kind: 'error' }); }
   }) : null;
   const printBtn = print ? tool('Print', 'print', 'primary', async () => {
     const f = files[idx];
-    try { await printFile({ ...f, blob: await blobOf(f) }); } catch (e) { console.error(e); toast('Couldn’t print that file.', { kind: 'error' }); }
+    if (f.gone) return;
+    try { const printed = await printFile({ ...f, blob: await blobOf(f) }); if (onDownloaded && !printed) { await onDownloaded(idx); show(); } else if (onPrinted && printed) onPrinted(idx); } catch (e) { console.error(e); toast('Couldn’t print that file.', { kind: 'error' }); }
   }) : null;
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close preview', onClick: close }, icon('x'));
   const tabs = files.length > 1
@@ -83,6 +85,11 @@ export function openPreview(entry, start = 0, { onOpen, print = false, download 
     title.textContent = f.name;
     counter.textContent = files.length > 1 ? `${idx + 1} of ${files.length} · ${fmtSize(f.size)}` : fmtSize(f.size);
     if (tabs) [...tabs.children].forEach((t, i) => { t.classList.toggle('on', i === idx); t.setAttribute('aria-selected', String(i === idx)); if (i === idx) t.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+    if (f.gone) {
+      body.replaceChildren(h('div', { class: 'pv-other' }, h('div', { class: 'pv-other-icon' }, icon('shield', 36)),
+        h('p', { class: 'pv-other-name' }, f.name), h('p', { class: 'muted' }, 'This file was downloaded and has been removed from Tatshan Share, as promised to the sender.')));
+      return;
+    }
     body.replaceChildren(h('div', { class: 'center pad' }, spinner()));
     let blob;
     try {
@@ -116,7 +123,7 @@ export function openPreview(entry, start = 0, { onOpen, print = false, download 
         h('p', { class: 'pv-other-name' }, f.name),
         h('p', { class: 'muted' }, `${(extOf(f.name) || 'This').toUpperCase()} files can't be previewed in the browser.`),
         h('p', { class: 'muted' }, 'Save a copy and open it in your own app (Word, Excel, PowerPoint…).'),
-        h('button', { class: 'btn secondary', onClick: () => saveBlob(blob, f.name) }, icon('download', 18), h('span', {}, 'Save a copy'))));
+        h('button', { class: 'btn secondary', onClick: async () => { saveBlob(blob, f.name); if (onDownloaded) { await onDownloaded(idx); show(); } } }, icon('download', 18), h('span', {}, 'Save a copy'))));
     }
   }
 

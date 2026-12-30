@@ -67,6 +67,14 @@ export async function createDemoBackend() {
   const history = { list: async () => [], put: async () => {}, markSeen: async () => {}, remove: async () => {}, clear: async () => {}, purgeOlderThan: async () => {} };
   const stats = { logVisit: async () => {} };
 
+  async function patch(id, fn) {
+    const row = (await getAll('transfers')).find((t) => t.id === id);
+    if (!row) return;
+    fn(row);
+    await run('transfers', 'readwrite', (s) => s.put(row));
+    ping();
+  }
+
   const api = {
     mode: 'demo',
     uid: async () => uid,
@@ -95,7 +103,7 @@ export async function createDemoBackend() {
         const rows = (await getAll('transfers')).filter((t) => t.boxId === boxId && t.createdAt > Date.now() - EXPIRY_MS);
         if (!alive) return;
         rows.sort((a, b) => b.createdAt - a.createdAt);
-        onList(rows.map((t) => ({ id: t.id, senderName: t.senderName, createdAt: t.createdAt, files: t.files.map(({ blob, ...f }) => f) })));
+        onList(rows.map((t) => ({ id: t.id, senderName: t.senderName, createdAt: t.createdAt, files: t.files.map(({ blob, ...f }) => f), important: !!t.important, access: t.access || '', pickedAt: t.pickedAt || null, fs: t.fs || {} })), { fromCache: false });
       };
       listeners.add(refresh); refresh();
       return () => { alive = false; listeners.delete(refresh); };
@@ -113,7 +121,7 @@ export async function createDemoBackend() {
       return () => { alive = false; listeners.delete(check); };
     },
 
-    async send({ boxId, senderName, files, onProgress }) {
+    async send({ boxId, boxKind, senderName, files, onProgress, important = false }) {
       const tid = randomId();
       const total = files.reduce((n, f) => n + f.size, 0) || 1;
       let done = 0;
@@ -123,7 +131,7 @@ export async function createDemoBackend() {
         done += file.size;
         stored[i] = { name: file.name, size: file.size, type: file.type || '', path: `${tid}:${i}`, blob: file };
       });
-      await run('transfers', 'readwrite', (s) => s.put({ id: tid, boxId, senderUid: uid, senderName, files: stored, createdAt: Date.now() }));
+      await run('transfers', 'readwrite', (s) => s.put({ id: tid, boxId, senderUid: uid, senderName, files: stored, createdAt: Date.now(), ...(important && boxKind === 'shop' ? { important: true, access: 'locked' } : {}) }));
       ping();
       return tid;
     },
@@ -132,6 +140,8 @@ export async function createDemoBackend() {
       const [tid, i] = file.path.split(':');
       const row = (await getAll('transfers')).find((t) => t.id === tid);
       if (!row) throw new Error('File is no longer available');
+      if (row.important && row.access !== 'allowed') throw new Error('the sender has not allowed this document yet');
+      if (!row.files[Number(i)].blob) throw new Error('File is no longer available');
       await sleep(150);
       return withType(row.files[Number(i)].blob, file);
     },
@@ -140,6 +150,23 @@ export async function createDemoBackend() {
       await run('transfers', 'readwrite', (s) => s.delete(transfer.id));
       ping();
     },
+
+    // Same status model as the Firebase backend, kept in the one demo database.
+    async releaseFiles(boxId, transfer) { await patch(transfer.id, (r) => { r.pickedAt = Date.now(); r.files.forEach((f) => { delete f.blob; }); }); },
+    requestAccess: (boxId, tid) => patch(tid, (r) => { r.access = 'requested'; }),
+    reportFile: (boxId, tid, index, kind) => patch(tid, (r) => { r.fs = r.fs || {}; r.fs[index] = { ...(r.fs[index] || {}), [`${kind}At`]: Date.now() }; }),
+    respondAccess: (boxId, tid, allow) => patch(tid, (r) => { r.access = allow ? 'allowed' : 'denied'; }),
+    watchStatus(boxId, tid, onStatus) {
+      let alive = true;
+      const check = async () => {
+        const r = (await getAll('transfers')).find((t) => t.id === tid);
+        if (!alive) return;
+        onStatus(r ? { exists: true, important: !!r.important, access: r.access || '', pickedAt: r.pickedAt || null, fs: r.fs || {}, createdAt: r.createdAt } : { exists: false });
+      };
+      listeners.add(check); check();
+      return () => { alive = false; listeners.delete(check); };
+    },
+    async senderDelete(boxId, tid) { await api.removeTransfer(boxId, { id: tid }); },
   };
   return api;
 }

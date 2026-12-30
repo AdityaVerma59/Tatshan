@@ -1,7 +1,9 @@
 // Tatshan: tiny hash-router + boot. Everything else lives in js/views/.
 import { isConfigured } from './config.js';
 import { mountTabbar } from './tabbar.js';
-import { initFeedback, feedbackOn, setFeedback } from './feedback.js';
+import { initFeedback } from './feedback.js';
+import { mountMenu } from './menu.js';
+import { initInstall } from './install.js';
 import { syncClock } from './util.js';
 import { h, button, spinner } from './ui.js';
 import home from './views/home.js';
@@ -93,6 +95,8 @@ async function route() {
   const mine = ++token;
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   upgradeLegacyUrl();
+  // /privacy and /terms are plain pages; if the host serves the app for them, hand over to the real file.
+  if (/^\/(privacy|terms)\/?$/.test(location.pathname)) { location.replace(`${location.pathname.replace(/\/$/, '')}.html`); return; }
   const path = location.pathname.replace(/^\/+|\/+$/g, '');
   const hit = routes.find(([re]) => re.test(path)) || routes[0];
   const params = (path.match(hit[0]) || []).slice(1);
@@ -142,12 +146,8 @@ async function boot() {
   document.addEventListener('click', interceptLinks);
   mountTabbar(go);
   initFeedback();
-  const fb = document.getElementById('fb-toggle');
-  if (fb) {
-    const paint = () => { fb.textContent = `Sounds & vibration: ${feedbackOn() ? 'on' : 'off'}`; fb.setAttribute('aria-pressed', String(feedbackOn())); };
-    fb.addEventListener('click', () => { setFeedback(!feedbackOn()); paint(); });
-    paint();
-  }
+  mountMenu({ go, getBackend: () => backend });
+  initInstall();
   route();
 
   try {
