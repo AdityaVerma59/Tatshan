@@ -336,27 +336,28 @@ h1, h2 { margin: 0; font-weight: 400; }
   html, body.printing-poster { background: #fff; margin: 0; padding: 0 !important; height: auto; }
   body.printing-poster { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #poster { display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box; width: 210mm; height: 296mm; overflow: hidden; padding: 12mm 14mm 10mm; margin: 0 auto; text-align: center; color: #1f1e1d; font-family: var(--sans); background: #faf9f5; border-top: 5mm solid #c4552d; page-break-after: avoid; break-after: avoid; }
-  #poster .poster-top { display: flex; align-items: center; justify-content: center; gap: 8mm; }
+  #poster .poster-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
   #poster .logo-hi { color: #1f1e1d; }
   #poster .poster-pigeon { width: 34mm; height: auto; }
-  #poster .hi { display: block; font-family: var(--serif); }
-  #poster .en { display: block; }
+  #poster .hi, #poster .en { display: block; font-weight: 700; }
+  #poster .hi { font-family: var(--sans); }
   .poster-name { font: 400 34pt/1.1 var(--serif); margin: 0; }
   .poster-cta { margin: 0; color: #a8431f; }
   .poster-cta .en { font: 400 25pt/1.2 var(--serif); }
-  .poster-cta .hi { font-size: 19pt; margin-top: 1mm; }
-  #poster .qr-wrap { width: 88mm; border: 2.5mm solid #1f1e1d; border-radius: 6mm; background: #fff; }
+  .poster-cta .hi { font: 700 25pt/1.25 var(--serif); margin-top: 1mm; }
+  #poster .qr-wrap { width: 96mm; border: 2.5mm solid #1f1e1d; border-radius: 6mm; background: #fff; }
   .poster-code { font-size: 13pt; margin: 0; }
-  .poster-code .hi { font-size: 12pt; }
+  .poster-code .hi { font-size: 13pt; }
   .poster-digits { display: block; font: 700 26pt/1.2 var(--mono); letter-spacing: .12em; color: #a8431f; }
   .poster-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 2.2mm; width: 100%; text-align: left; }
   .poster-steps li { counter-increment: s; display: grid; grid-template-columns: 9mm 1fr; align-items: center; background: #fff; border: .4mm solid #e7e3d7; border-radius: 4mm; padding: 2.5mm 4mm; font-size: 12pt; }
   .poster-steps li::before { content: counter(s); grid-row: 1 / 3; width: 7mm; height: 7mm; border-radius: 50%; background: #c4552d; color: #fff; display: grid; place-items: center; font-weight: 700; }
-  .poster-steps .hi { font-size: 11pt; color: #6b6962; }
+  .poster-steps .hi { font-size: 12pt; }
   .poster-note { width: 100%; background: #f9e8df; border-radius: 4mm; padding: 3mm 5mm; }
   .poster-note p { margin: 0 0 1.6mm; font-size: 10.5pt; }
   .poster-note p:last-child { margin: 0; }
-  .poster-note .hi { font-size: 10pt; color: #6b6962; }
+  .poster-note p:last-child { margin: 0; }
+  .poster-note .hi { font-size: 10.5pt; }
 }
 }
 
