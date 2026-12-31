@@ -341,14 +341,17 @@ h1, h2 { margin: 0; font-weight: 400; }
   #poster .poster-pigeon { width: 34mm; height: auto; }
   #poster .hi, #poster .en { display: block; font-weight: 700; }
   #poster .hi { font-family: var(--sans); }
-  .poster-name { font: 400 34pt/1.1 var(--serif); margin: 0; }
+  #poster .poster-main { display: grid; grid-template-columns: 94mm 1fr; align-items: center; gap: 10mm; width: 100%; }
+  #poster .poster-qr { display: grid; gap: 3mm; justify-items: center; }
+  #poster .poster-copy { text-align: left; display: grid; gap: 8mm; }
+  .poster-name { font: 400 40pt/1.1 var(--serif); margin: 0; overflow-wrap: anywhere; }
   .poster-cta { margin: 0; color: #a8431f; }
-  .poster-cta .en { font: 400 25pt/1.2 var(--serif); }
-  .poster-cta .hi { font: 700 25pt/1.25 var(--serif); margin-top: 1mm; }
-  #poster .qr-wrap { width: 96mm; border: 2.5mm solid #1f1e1d; border-radius: 6mm; background: #fff; }
-  .poster-code { font-size: 13pt; margin: 0; }
+  .poster-cta .en { font: 700 27pt/1.2 var(--serif); }
+  .poster-cta .hi { font: 700 27pt/1.3 var(--serif); margin-top: 3mm; }
+  #poster .qr-wrap { width: 94mm; border: 2.5mm solid #1f1e1d; border-radius: 6mm; background: #fff; }
+  .poster-code { font-size: 12pt; margin: 0; }
   .poster-code .hi { font-size: 13pt; }
-  .poster-digits { display: block; font: 700 26pt/1.2 var(--mono); letter-spacing: .12em; color: #a8431f; }
+  .poster-digits { display: block; font: 700 28pt/1.2 var(--mono); letter-spacing: .12em; color: #a8431f; }
   .poster-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 2.2mm; width: 100%; text-align: left; }
   .poster-steps li { counter-increment: s; display: grid; grid-template-columns: 9mm 1fr; align-items: center; background: #fff; border: .4mm solid #e7e3d7; border-radius: 4mm; padding: 2.5mm 4mm; font-size: 12pt; }
   .poster-steps li::before { content: counter(s); grid-row: 1 / 3; width: 7mm; height: 7mm; border-radius: 50%; background: #c4552d; color: #fff; display: grid; place-items: center; font-weight: 700; }
